@@ -145,8 +145,15 @@ export function createAccountView({ dialog, body, t, dataDir, locale, legalHref,
   // ---- Sin sesión: Google o correo y contraseña ----------------------------------
 
   function authView() {
-    const google = h("button", { type: "button", class: "google-btn", disabled: busy }, icon("i-google", "google-g"), h("span", { text: t("acctGoogle") }));
-    google.addEventListener("click", () => run(() => cloud.signInWithGoogle()));
+    // Mientras carga el botón oficial de Google (o si no carga), el nuestro.
+    const fallback = h("button", { type: "button", class: "google-btn", disabled: busy }, icon("i-google", "google-g"), h("span", { text: t("acctGoogle") }));
+    fallback.addEventListener("click", () => run(() => cloud.signInWithGoogle()));
+    const google = h("div", { class: "google-slot" }, fallback);
+    if (!busy) {
+      cloud.renderGoogleButton(google, { locale, onCredential: (signIn) => completeSignIn(signIn) }).then((ok) => {
+        if (ok) google.classList.add("is-official");
+      });
+    }
 
     const tabs = h(
       "div",
@@ -244,6 +251,16 @@ export function createAccountView({ dialog, body, t, dataDir, locale, legalHref,
         h("a", { href: legalHref, text: t("acctPrivacy") }),
       ),
     ];
+  }
+
+  /** Termina de entrar con Google (botón oficial) con la ficha abierta. */
+  function completeSignIn(signIn) {
+    view = "auth";
+    if (!dialog.open) dialog.showModal();
+    return run(async () => {
+      await signIn();
+      await afterSignIn();
+    });
   }
 
   async function afterSignIn() {
@@ -569,6 +586,7 @@ export function createAccountView({ dialog, body, t, dataDir, locale, legalHref,
   });
 
   return {
+    completeSignIn,
     open() {
       setMessage();
       if (cloud.state.status !== "signed-in" && !["sent", "forgot"].includes(view)) view = "auth";

@@ -396,6 +396,20 @@ function openNudge(game) {
   const name = byId("result-answer").textContent ?? "";
   byId("nudge-kicker").textContent = won && name ? t("nudgeCaught", { name }) : t("nudgeKicker");
   dialog.showModal();
+  // Botón oficial de Google (si carga, sustituye al nuestro).
+  const slot = byId("nudge-google-slot");
+  cloud
+    .renderGoogleButton(slot, {
+      locale: LOCALE,
+      onCredential: (signIn) => {
+        dialog.close();
+        account?.completeSignIn(signIn);
+      },
+    })
+    .then((ok) => {
+      slot.hidden = !ok;
+      byId("nudge-google").hidden = ok;
+    });
 }
 
 function setupNudge() {

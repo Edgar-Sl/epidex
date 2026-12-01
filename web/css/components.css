@@ -3215,3 +3215,8 @@ a.big-btn {
 }
 
 .home-me:has(> #home-friends:not([hidden])) .trainer-chip:not(.is-signed-in) .trainer-chip-kicker { display: none; }
+
+/* Botón oficial de Google: centrado y con la altura del nuestro. */
+.google-slot { display: flex; justify-content: center; width: 100%; }
+.google-slot.is-official { min-height: 44px; }
+.google-slot[hidden] { display: none; }

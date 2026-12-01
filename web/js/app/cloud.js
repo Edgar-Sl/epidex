@@ -15,7 +15,7 @@
  * Nada aquí toca el DOM; la interfaz está en ui/account-view.js.
  */
 
-import { SUPABASE, accountsEnabled } from "./account-config.js";
+import { GOOGLE_CLIENT_ID, SUPABASE, accountsEnabled } from "./account-config.js";
 import { SITE } from "./config.js";
 import { readProgress } from "./progress.js";
 import { deriveProgress, guestItems, playingGames, progressToWrite } from "../core/account-progress.js";
@@ -423,6 +423,96 @@ export async function setAvatar(value) {
 }
 
 // ---- Iniciar y cerrar sesión ------------------------------------------------------
+
+// Botón oficial de Google (Google Identity Services): se entra sin salir de la
+// página y Google enseña el dominio de la web. Si no carga (bloqueadores...), se
+// usa signInWithGoogle(), que pasa por Supabase.
+const GSI_URL = "https://accounts.google.com/gsi/client";
+let gsiPromise = null;
+let googleInit = null; // promesa de initialize() con la nonce actual
+let googleNonce = "";
+let onGoogleCredential = null;
+
+function loadGsi() {
+  gsiPromise ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const timer = setTimeout(() => reject(new Error("gsi timeout")), 8000);
+    script.src = GSI_URL;
+    script.async = true;
+    script.onload = () => {
+      clearTimeout(timer);
+      const id = window.google?.accounts?.id;
+      if (id) resolve(id);
+      else reject(new Error("gsi"));
+    };
+    script.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error("gsi"));
+    };
+    document.head.append(script);
+  }).catch((error) => {
+    gsiPromise = null;
+    throw error;
+  });
+  return gsiPromise;
+}
+
+async function sha256Hex(text) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Prepara Google con una nonce nueva (cada inicio de sesión usa la suya). */
+async function initGoogle(id) {
+  const raw = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  googleNonce = raw;
+  id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    nonce: await sha256Hex(raw),
+    auto_select: false,
+    use_fedcm_for_button: true,
+    callback: (response) => {
+      const nonce = googleNonce;
+      googleInit = null; // la próxima vez, otra nonce
+      const signInNow = async () => {
+        const sb = await client();
+        const { data, error } = await sb.auth.signInWithIdToken({ provider: "google", token: response.credential, nonce });
+        if (error) throw error;
+        freshSignIn = true;
+        await setUser(data.user);
+      };
+      onGoogleCredential?.(signInNow);
+    },
+  });
+}
+
+/**
+ * Pone el botón oficial de "Continuar con Google" en `el`.
+ * @param {HTMLElement} el
+ * @param {{locale: string, onCredential: (signIn: () => Promise<void>) => void}} options
+ *   onCredential: se llama al elegir cuenta; `signIn()` inicia la sesión.
+ * @returns {Promise<boolean>} false si no se pudo (entonces, signInWithGoogle()).
+ */
+export async function renderGoogleButton(el, { locale, onCredential }) {
+  if (!GOOGLE_CLIENT_ID || !window.crypto?.subtle) return false;
+  try {
+    const id = await loadGsi();
+    googleInit ??= initGoogle(id).catch((error) => {
+      googleInit = null;
+      throw error;
+    });
+    await googleInit;
+    onGoogleCredential = onCredential;
+    if (!el.isConnected) return false;
+    const width = Math.round(Math.min(400, Math.max(200, el.clientWidth || 300)));
+    el.replaceChildren();
+    id.renderButton(el, { type: "standard", theme: "outline", size: "large", shape: "pill", text: "continue_with", logo_alignment: "center", locale, width });
+    return true;
+  } catch (error) {
+    console.warn("Sin botón de Google:", error);
+    return false;
+  }
+}
 
 /** Va a Google y vuelve a esta página con la sesión iniciada. */
 export async function signInWithGoogle() {
