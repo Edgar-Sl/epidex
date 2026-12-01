@@ -77,6 +77,8 @@ export class GameStorage {
   write(key, value) {
     try {
       this.backend.setItem(`${this.base}:${key}`, JSON.stringify(value));
+      // Para subirlo a la nube si hay sesión (app/cloud.js lo escucha).
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("epidex:saved", { detail: key }));
       return true;
     } catch (error) {
       console.warn(`No se pudo guardar ${key}:`, error);

@@ -97,8 +97,18 @@ derecha, donde hay una tecla por generación que se va llenando.
   </tr>
 </table>
 
-Todo (partidas, rachas, estadísticas y Pokédex) se guarda en el navegador, sin cuentas ni
-servidor: si borras los datos del sitio, se pierde.
+Sin cuenta, todo (partidas, rachas, estadísticas y Pokédex) se guarda en el navegador: si borras
+los datos del sitio, se pierde.
+
+### Cuentas (opcionales)
+
+Con **Google** o con **correo y contraseña** (Supabase), el progreso va con la cuenta a cualquier
+dispositivo, y no se puede falsear: el servidor comprueba cada partida contra el calendario y las
+estadísticas y la Pokédex salen de ahí. Lo jugado sin cuenta se añade la primera vez que entras.
+La ficha de entrenador lleva tu nombre y tu foto: un Pokémon que hayas capturado, la de Google o
+una tuya. Al acabar una partida sin cuenta, una invitación a crearla (como mucho una vez al día).
+Cómo se monta: [`supabase/README.md`](supabase/README.md). Sin configurar, el juego funciona igual
+que siempre.
 
 ### Compartir
 

@@ -64,4 +64,4 @@ email = "epidex.dev@gmail.com"        # correo de contacto (retiradas de conteni
 nif = ""            # opcional para un particular; obligatorio si hay actividad económica declarada
 address = ""        # opcional
 ads = false         # ponlo a true cuando haya anuncios (cambia el texto de privacidad)
-updated = "2026-11-24"
+updated = "2026-12-01"

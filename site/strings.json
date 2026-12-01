@@ -69,7 +69,13 @@
     "dex_recent": "Latest catches",
     "dex_recent_empty": "Guess a Pokémon to catch your first one.",
     "dex_open_full": "Open my Pokédex",
-    "load_stuck": "The Pokédex won't switch on. Reload the page (Ctrl+Shift+R, or pull down on mobile)."
+    "load_stuck": "The Pokédex won't switch on. Reload the page (Ctrl+Shift+R, or pull down on mobile).",
+    "account": "Your account",
+    "nudge_title": "Don't let your Pokédex get away",
+    "nudge_text": "Sign in to keep your catches, streaks and stats safe and play on your phone and your computer. What you've played so far comes with you.",
+    "nudge_google": "Continue with Google",
+    "nudge_email": "Use email and password",
+    "nudge_later": "Not now"
   },
   "es": {
     "locale": "es_ES",
@@ -140,6 +146,12 @@
     "dex_recent": "Últimas capturas",
     "dex_recent_empty": "Adivina un Pokémon para capturar el primero.",
     "dex_open_full": "Abrir mi Pokédex",
-    "load_stuck": "La Pokédex no arranca. Recarga la página (Ctrl+Mayús+R, o desliza hacia abajo en el móvil)."
+    "load_stuck": "La Pokédex no arranca. Recarga la página (Ctrl+Mayús+R, o desliza hacia abajo en el móvil).",
+    "account": "Tu cuenta",
+    "nudge_title": "Que no se te escape tu Pokédex",
+    "nudge_text": "Inicia sesión para guardar tus capturas, rachas y estadísticas y jugar en el móvil y en el ordenador. Lo que llevas jugado se viene contigo.",
+    "nudge_google": "Continuar con Google",
+    "nudge_email": "Con correo y contraseña",
+    "nudge_later": "Ahora no"
   }
 }

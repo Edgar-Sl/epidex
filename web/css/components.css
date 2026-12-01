@@ -2058,3 +2058,694 @@ a.big-btn {
   font: inherit;
   font-size: 16px; /* así el móvil no hace zoom al escribir */
 }
+
+/* ---- Cuenta: avatares, botón de la cabecera y ficha del menú ----------------- */
+
+/* Círculo con la foto. Los Pokémon van sobre la pantalla LCD; las fotos lo llenan. */
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border: 3px solid var(--outline);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, var(--lcd-0), var(--lcd-1) 120%);
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar--pk img {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 0 rgba(15, 56, 15, 0.35));
+}
+
+.avatar--sm { width: 40px; height: 40px; }
+.avatar--md { width: 56px; height: 56px; }
+.avatar--lg { width: 84px; height: 84px; border-width: 4px; }
+.avatar--xl { width: 104px; height: 104px; border-width: 4px; }
+.avatar--fill { width: 100%; height: 100%; border: 0; }
+
+.account-btn {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+}
+
+.account-btn > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.account-btn-face {
+  position: absolute;
+  inset: 0;
+  display: none;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.account-btn.is-signed-in > svg { display: none; }
+.account-btn.is-signed-in .account-btn-face { display: block; }
+
+/* Ficha de entrenador (o "Guarda tu progreso") sobre tu Pokédex, en el menú. */
+.trainer-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px 8px 8px;
+  border: 4px solid var(--outline);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  box-shadow: var(--hard-shadow);
+  cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+
+.trainer-chip:hover { background: #fff; }
+
+.trainer-chip:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.trainer-chip-avatar { display: contents; }
+
+.trainer-chip-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.trainer-chip-kicker {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.trainer-chip.is-signed-in .trainer-chip-kicker::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border: 2px solid var(--outline);
+  border-radius: 50%;
+  background: var(--correct);
+  vertical-align: 0;
+}
+
+.trainer-chip-name {
+  overflow: hidden;
+  font-size: 1.05rem;
+  font-weight: 900;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trainer-chip-cta {
+  flex: none;
+  padding: 6px 14px;
+  border: 3px solid var(--outline);
+  border-radius: 999px;
+  background: var(--yellow);
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+
+.trainer-chip.is-signed-in .trainer-chip-cta {
+  background: var(--panel-2);
+}
+
+/* ---- Cuenta: diálogo ---------------------------------------------------------- */
+
+.card--account {
+  width: min(100% - 28px, 420px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account .card-header {
+  display: grid;
+  grid-template-columns: 38px 1fr 38px;
+  gap: 6px;
+  margin-bottom: 0;
+}
+
+.account .card-header h2 {
+  font-size: 1.15rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.acct-back svg,
+.account .card-header .round-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.account[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* Tres Pokémon asomando sobre el título. */
+.acct-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.acct-hero-team {
+  display: flex;
+  align-items: flex-end;
+  margin-bottom: 6px;
+}
+
+.acct-hero-team .avatar--md {
+  margin-bottom: 2px;
+}
+
+.acct-hero-team .avatar:first-child { margin-right: -14px; transform: rotate(-8deg); }
+.acct-hero-team .avatar:last-child { margin-left: -14px; transform: rotate(8deg); }
+.acct-hero-team .avatar--lg { position: relative; z-index: 1; box-shadow: 0 4px 0 var(--outline); }
+
+.acct-hero-title {
+  font-size: 1.2rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.acct-hero-text {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.google-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  border: 4px solid var(--outline);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.02rem;
+  font-weight: 900;
+  box-shadow: var(--hard-shadow);
+  cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+
+.google-btn:hover { background: #fffdf6; }
+
+.google-btn:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.google-btn:disabled { opacity: 0.6; cursor: progress; }
+
+.google-g {
+  width: 22px;
+  height: 22px;
+}
+
+.acct-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.acct-divider::before,
+.acct-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 2px dashed rgba(27, 27, 31, 0.2);
+}
+
+/* Entrar / Crear cuenta: un interruptor de dos posiciones. */
+.acct-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border: 3px solid var(--outline);
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+
+.acct-tab {
+  min-height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.acct-tab[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.acct-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.acct-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.acct-field input,
+.trainer-name-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 3px solid var(--outline);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* así el móvil no hace zoom al escribir */
+  font-weight: 500;
+}
+
+.acct-field input:focus-visible,
+.trainer-name-input:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.acct-form .big-btn { margin-top: 4px; }
+.acct-form .big-btn:disabled { opacity: 0.7; cursor: progress; }
+
+.acct-forgot {
+  align-self: center;
+  font-size: 0.85rem;
+}
+
+.acct-msg {
+  padding: 8px 12px;
+  border: 3px solid var(--outline);
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.acct-msg--error { background: #ffd9d3; }
+.acct-msg--ok { background: #d9f3c4; }
+
+.acct-text {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.acct-text--center { text-align: center; }
+
+.acct-foot {
+  padding-top: 10px;
+  border-top: 2px dashed rgba(27, 27, 31, 0.15);
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.acct-foot a { color: inherit; font-weight: 800; }
+
+.acct-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.acct-sent-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border: 4px solid var(--outline);
+  border-radius: 50%;
+  background: var(--yellow);
+  box-shadow: 0 4px 0 var(--outline);
+}
+
+.acct-sent-icon svg { width: 36px; height: 36px; }
+
+/* Ficha de entrenador: una tarjeta con pantalla LCD. */
+.trainer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  border: 4px solid var(--outline);
+  border-radius: 16px;
+  background-color: var(--lcd-3);
+  background-image:
+    linear-gradient(rgba(227, 242, 176, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(227, 242, 176, 0.05) 1px, transparent 1px);
+  background-size: 4px 4px;
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.4), 0 4px 0 var(--outline);
+  color: var(--lcd-0);
+}
+
+.trainer-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.trainer-card-kicker {
+  font-family: var(--font-lcd);
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  color: var(--lcd-1);
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 2px solid var(--lcd-2);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--lcd-0);
+  font-family: var(--font-lcd);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.sync-pill i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lcd-1);
+  box-shadow: 0 0 6px var(--lcd-1);
+}
+
+.sync-pill--busy i { animation: blink 0.8s steps(2) infinite; }
+.sync-pill--error i { background: var(--wrong); box-shadow: 0 0 6px var(--wrong); }
+
+@keyframes blink {
+  50% { opacity: 0.2; }
+}
+
+.trainer-card-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.trainer-photo {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.trainer-photo .avatar {
+  border-color: var(--lcd-0);
+  box-shadow: 0 0 0 4px var(--outline);
+}
+
+.trainer-photo:hover .avatar { filter: brightness(1.05); }
+
+.trainer-photo-edit {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--outline);
+  border-radius: 50%;
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.trainer-photo-edit svg { width: 17px; height: 17px; }
+
+.trainer-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.trainer-name-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.trainer-name-input {
+  min-height: 40px;
+  padding: 6px 10px;
+  border-color: var(--lcd-2);
+  background: rgba(227, 242, 176, 0.1);
+  color: var(--lcd-0);
+  font-weight: 900;
+}
+
+.trainer-name-save {
+  flex: none;
+  padding: 0 10px;
+  border: 3px solid var(--outline);
+  border-radius: 10px;
+  background: var(--lcd-1);
+  color: var(--lcd-3);
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.trainer-name-form:not(:focus-within) .trainer-name-save { display: none; }
+
+.trainer-email,
+.trainer-since {
+  overflow: hidden;
+  font-family: var(--font-lcd);
+  font-size: 0.78rem;
+  color: var(--lcd-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trainer-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.trainer-stats > div {
+  padding: 6px 10px;
+  border: 2px solid var(--lcd-2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.trainer-stats dt {
+  font-family: var(--font-lcd);
+  font-size: 0.72rem;
+  color: var(--lcd-1);
+}
+
+.trainer-stats dd {
+  margin: 0;
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+
+.acct-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.acct-actions .big-btn svg { width: 22px; height: 22px; }
+
+.acct-extras {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 0.85rem;
+}
+
+.text-btn--danger { color: var(--wrong); }
+
+/* Selector de foto. */
+.acct-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 900;
+}
+
+.acct-count {
+  padding: 0 8px;
+  border: 2px solid var(--outline);
+  border-radius: 999px;
+  background: var(--lcd-0);
+  font-size: 0.8rem;
+}
+
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  gap: 8px;
+  max-height: 260px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.avatar-choice {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease);
+}
+
+.avatar-choice:hover { transform: scale(1.08); }
+
+.avatar-choice[aria-pressed="true"] .avatar {
+  box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--blue);
+}
+
+.photo-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.photo-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 3px solid var(--outline);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 900;
+  box-shadow: 0 3px 0 var(--outline);
+  cursor: pointer;
+}
+
+.photo-option > svg { width: 26px; height: 26px; }
+.photo-option[aria-pressed="true"] { background: var(--lcd-0); }
+.photo-option:has(+ input:focus-visible) { outline: 3px solid var(--blue); }
+
+/* ---- Invitación a iniciar sesión (tras una partida sin cuenta) ------------------ */
+
+.card--nudge {
+  position: relative;
+  text-align: center;
+}
+
+.card--nudge[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.nudge-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.nudge-art .avatar {
+  box-shadow: 0 5px 0 var(--outline);
+  animation: nudge-bob 2.4s ease-in-out infinite;
+}
+
+@keyframes nudge-bob {
+  50% { transform: translateY(-4px); }
+}
+
+.nudge-kicker {
+  padding: 2px 12px;
+  border: 3px solid var(--outline);
+  border-radius: 999px;
+  background: var(--yellow);
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.nudge-title {
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.nudge-text {
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.card--nudge form:last-child { width: 100%; }
+.nudge-later { padding: 6px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nudge-art .avatar,
+  .sync-pill--busy i { animation: none; }
+}
+
+@media (max-width: 380px) {
+  .trainer-card-main { gap: 10px; }
+  .trainer-photo .avatar--xl { width: 84px; height: 84px; }
+  .trainer-since { white-space: normal; }
+}

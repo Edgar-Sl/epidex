@@ -26,6 +26,8 @@ import { GameStorage } from "../js/app/storage.js";
 import { normalize } from "../js/core/text.js";
 import { mergeDex, mergeGame, mergeProgress, mergeStats } from "../js/core/sync.js";
 import { decodeProgress, encodeProgress } from "../js/app/progress.js";
+import { deriveProgress, guestItems, playingGames, progressToWrite } from "../js/core/account-progress.js";
+import { DEFAULT_AVATAR, avatarChoices, avatarSrc, cleanName } from "../js/core/avatar.js";
 
 // ---- Mini framework ------------------------------------------------------
 const tests = [];
@@ -428,6 +430,75 @@ test("textos traducidos e idioma del navegador", () => {
   assertEqual(t("notIt", { name: "Pikachu" }, "es"), "No es Pikachu");
   assertEqual(browserLang(["es-MX", "en"]), "es");
   assertEqual(browserLang(["fr-FR"]), null);
+});
+
+// ---- account-progress.js ---------------------------------------------------
+const ROWS = [
+  { mode: "gen1", date: "2026-11-20", puzzle_id: "aa", answer: "025", status: "won", score: 3, game: null },
+  { mode: "gen1", date: "2026-11-21", puzzle_id: "bb", answer: "004", status: "won", score: 1,
+    game: { number: 3, levels: [6, 10, 16, 24, 40, 64], attempts: [{ type: "guess", id: "004" }], hint: "type" } },
+  { mode: "gen1", date: "2026-11-19", puzzle_id: "cc", answer: "025", status: "lost", score: null, game: null },
+  { mode: "gen2", date: "2026-11-21", puzzle_id: "dd", answer: "152", status: "lost", score: null, game: null },
+];
+const NAMES = new Map([["025", "Pikachu"], ["004", "Charmander"], ["152", "Chikorita"]]);
+
+test("deriveProgress: estadísticas y rachas desde las partidas comprobadas", () => {
+  const out = deriveProgress(ROWS, NAMES);
+  const s = out["gen1:stats"];
+  assertEqual([s.played, s.won, s.currentStreak, s.maxStreak], [3, 2, 2, 2]);
+  assertEqual(s.history, { "2026-11-19": "fail", "2026-11-20": "3", "2026-11-21": "1" });
+  assertEqual(out["gen2:stats"].won, 0);
+});
+
+test("deriveProgress: Pokédex (capturado gana a visto) y partida de hoy", () => {
+  const { "pokedex:dex": dex, "gen1:game": game } = deriveProgress(ROWS, NAMES);
+  assertEqual(dex.entries["025"], { status: "caught", date: "2026-11-20", name: "Pikachu", art: "gen1/art/aa.webp" });
+  assertEqual(dex.entries["152"].status, "seen");
+  assertEqual([game.date, game.status, game.puzzleId, game.hint, game.attempts.length], ["2026-11-21", "won", "bb", "type", 1]);
+});
+
+test("progressToWrite: la cuenta manda, salvo una partida local más reciente", () => {
+  const derived = deriveProgress(ROWS, NAMES);
+  const local = {
+    "gen1:stats": { ...emptyStats(), played: 99, won: 99 }, // trucado a mano
+    "gen1:game": { date: "2026-11-22", status: "playing", attempts: [] },
+    "gen3:stats": { ...emptyStats(), played: 5 },
+  };
+  const out = progressToWrite(local, derived);
+  assertEqual(out["gen1:stats"].played, 3, "lo trucado se sobrescribe");
+  assertEqual("gen1:game" in out, false, "la partida a medias de hoy se queda");
+  assertEqual(out["gen3:stats"], emptyStats(), "sin partidas en la cuenta: a cero");
+  // Y una segunda vez ya no cambia nada (no hay recargas en bucle).
+  const after = { ...local, ...out };
+  assertEqual(Object.keys(progressToWrite(after, derived)), []);
+});
+
+test("guestItems y playingGames", () => {
+  const local = {
+    "gen1:stats": { history: { "2026-11-20": "3", "2026-11-21": "fail" } },
+    "pokedex:dex": emptyDex(),
+    "gen1:game": { status: "won" },
+    "gen2:game": { status: "playing" },
+  };
+  assertEqual(guestItems(local), [
+    { mode: "gen1", date: "2026-11-20", result: "3" },
+    { mode: "gen1", date: "2026-11-21", result: "fail" },
+  ]);
+  assertEqual(Object.keys(playingGames(local)), ["gen2:game"]);
+});
+
+// ---- avatar.js ----------------------------------------------------------------
+test("avatares: desbloqueados, rutas seguras y nombres", () => {
+  const dex = recordInDex(emptyDex(), { id: "150", won: true, date: "2026-11-20", name: "Mewtwo", art: "gen1/art/x.webp" });
+  const seen = recordInDex(dex, { id: "151", won: false, date: "2026-11-20", name: "Mew", art: "gen1/art/y.webp" });
+  const choices = avatarChoices(seen);
+  assertEqual(choices.map((c) => c.name), ["Pikachu", "Bulbasaur", "Charmander", "Squirtle", "Eevee", "Mewtwo"]);
+  assertEqual(avatarSrc("pk:gen1/art/x.webp", "data"), "data/gen1/art/x.webp");
+  assertEqual(avatarSrc("pk:../../evil.webp", "data"), avatarSrc(DEFAULT_AVATAR, "data"));
+  assertEqual(avatarSrc("javascript:alert(1)", "data"), avatarSrc(null, "data"));
+  assertEqual(avatarSrc("https://x.supabase.co/a.webp", "data"), "https://x.supabase.co/a.webp");
+  assertEqual(cleanName("  Ash   Ketchum  "), "Ash Ketchum");
+  assertEqual(cleanName("x".repeat(40)).length, 24);
 });
 
 // ---- Ejecutar ------------------------------------------------------------

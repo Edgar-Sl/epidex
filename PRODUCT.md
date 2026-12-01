@@ -17,7 +17,7 @@ La pista no es una imagen pixelada ni recortada: es la propia forma reconstruida
 
 ## Operating Context
 - Mismo Pokémon para todos cada día (medianoche, hora de Madrid); calendario en `web/data/`.
-- Sin cuentas: racha y estadísticas en el navegador.
+- Cuentas opcionales (Supabase: Google o correo). Sin cuenta, racha y estadísticas en el navegador; con cuenta, en el servidor, que comprueba cada partida (ver `supabase/README.md`).
 - Se juega con teclado en escritorio: escribir en cualquier momento, Enter para responder, Esc para borrar (comportamiento confirmado como intocable).
 - Ayuda que se abre sola la primera vez; estadísticas con racha y distribución de intentos; compartir con cuadrícula de emojis.
 

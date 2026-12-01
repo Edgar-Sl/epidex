@@ -30,9 +30,12 @@ import {
   progressInHash,
   progressLink,
 } from "./app/progress.js";
+import { accountsEnabled } from "./app/account-config.js";
+import * as cloud from "./app/cloud.js";
 import { copyToClipboard } from "./app/share-action.js";
 import { GameStorage, dexStore } from "./app/storage.js";
 import { DEX_SIZE, dexCounts, emptyDex } from "./core/dex.js";
+import { avatarEl, createAccountView } from "./ui/account-view.js";
 import { renderDex, renderDexKeys } from "./ui/dex-view.js";
 import { byId } from "./ui/dom.js";
 import { fitToViewport } from "./ui/fit.js";
@@ -205,8 +208,184 @@ async function syncFromLink() {
   }
 }
 
+// ---- Cuenta (Supabase) ---------------------------------------------------------
+
+/** Se espera a la nube como mucho esto antes de empezar a jugar. */
+const CLOUD_WAIT_MS = 3500;
+
+let account = null;
+
+const AFTER_RELOAD_KEY = "epidex:after-reload";
+
+/**
+ * Recarga para que todo (partida, rachas, menú) lea el progreso nuevo. Tras
+ * recargar se enseñan los avisos y, si se pide, se vuelve a abrir la ficha.
+ * @param {{reopen?: boolean, notes?: string[]}} [after]
+ */
+function reloadWithProgress(after = {}) {
+  try {
+    sessionStorage.setItem(AFTER_RELOAD_KEY, JSON.stringify(after));
+  } catch {
+    // Sin sessionStorage: se recarga sin avisos.
+  }
+  window.location.reload();
+}
+
+/** Lo pendiente de reloadWithProgress (después de arrancar). */
+function afterReload() {
+  let after = null;
+  try {
+    after = JSON.parse(sessionStorage.getItem(AFTER_RELOAD_KEY) ?? "null");
+    sessionStorage.removeItem(AFTER_RELOAD_KEY);
+  } catch {
+    return;
+  }
+  if (!after) return;
+  for (const note of after.notes ?? []) toast(note, { tone: "success", duration: 3200 });
+  if (after.reopen && cloud.state.status === "signed-in") account?.open();
+}
+
+/** Botón de la cabecera y ficha del menú: la foto y el nombre, o "Entrar". */
+function renderAccountBadges() {
+  const { status, profile } = cloud.state;
+  const signedIn = status === "signed-in";
+  const btn = byId("open-account");
+  const chip = byId("home-trainer");
+  btn.classList.toggle("is-signed-in", signedIn);
+  btn.setAttribute("aria-label", signedIn ? t("acctTrainerCard") : t("acctTitle"));
+  btn.title = btn.getAttribute("aria-label") ?? "";
+  byId("open-account-face").replaceChildren(
+    ...(signedIn ? [avatarEl(profile?.avatar, SITE.dataDir, "fill")] : []),
+  );
+  chip.classList.toggle("is-signed-in", signedIn);
+  byId("home-trainer-avatar").replaceChildren(avatarEl(signedIn ? profile?.avatar : null, SITE.dataDir, "sm"));
+  byId("home-trainer-kicker").textContent = signedIn
+    ? cloud.state.syncError
+      ? t("acctSyncError")
+      : cloud.state.syncing
+        ? t("acctSyncing")
+        : t("acctSynced")
+    : t("acctGuestShort");
+  byId("home-trainer-name").textContent = signedIn ? (profile?.name ?? "…") : t("acctSaveCta");
+  byId("home-trainer-cta").textContent = signedIn ? t("acctView") : t("acctSignInShort");
+}
+
+/** Cuentas: botón, diálogo y subir lo guardado. Sin Supabase configurado, nada. */
+function setupAccount() {
+  if (!accountsEnabled()) return;
+  account = createAccountView({
+    dialog: /** @type {HTMLDialogElement} */ (byId("account-dialog")),
+    body: byId("account-body"),
+    t,
+    dataDir: SITE.dataDir,
+    locale: LOCALE,
+    legalHref: byId("legal-link").getAttribute("href") ?? "legal/",
+    toast,
+    getDex: () => dexStore.load(emptyDex()),
+    onProgressChanged: reloadWithProgress,
+  });
+  for (const id of ["open-account", "home-trainer"]) {
+    byId(id).hidden = false;
+    byId(id).addEventListener("click", () => account.open());
+  }
+  renderAccountBadges();
+  cloud.events.addEventListener("change", renderAccountBadges);
+
+  // La partida a medias se sube enseguida (para seguirla en otro dispositivo).
+  window.addEventListener("epidex:saved", (e) => {
+    if (/** @type {CustomEvent} */ (e).detail === "game") cloud.scheduleSync();
+  });
+  // Partida terminada: con cuenta, al servidor (que la comprueba); sin cuenta,
+  // una invitación a crearla (como mucho una vez al día).
+  window.addEventListener("epidex:finished", (e) => {
+    const { mode, game } = /** @type {CustomEvent} */ (e).detail;
+    if (cloud.state.status === "signed-in") cloud.submitResult(mode, game);
+    else if (prefs.read("nudgeDate", "") !== game.date) {
+      prefs.write("nudgeDate", game.date);
+      setTimeout(() => openNudge(game), NUDGE_DELAY_MS);
+    }
+  });
+  setupNudge();
+  // Al volver a la pestaña, trae lo jugado en otro dispositivo.
+  document.addEventListener("visibilitychange", () => {
+    if (cloud.state.status !== "signed-in") return;
+    if (document.visibilityState === "hidden") {
+      cloud.scheduleSync(0);
+      return;
+    }
+    cloud.sync().then(
+      (changes) => {
+        if (changes === 0) return;
+        if (document.body.dataset.view === "home") reloadWithProgress({ notes: [t("acctUpdated")] });
+        else toast(t("acctUpdated"), { tone: "success", duration: 4000 });
+      },
+      () => {},
+    );
+  });
+}
+
+/** Tras acabar, se deja ver el resultado antes de invitar a crear la cuenta. */
+const NUDGE_DELAY_MS = 2600;
+
+/** "Inicia sesión para no perder tu progreso", tras una partida sin cuenta. */
+function openNudge(game) {
+  const dialog = /** @type {HTMLDialogElement} */ (byId("nudge-dialog"));
+  if (cloud.state.status === "signed-in" || document.querySelector("dialog[open]")) return;
+  const won = game.status === "won";
+  const art = document.getElementById("reveal")?.getAttribute("src");
+  // El Pokémon de la partida (o Pikachu) en la pantalla LCD.
+  const face = avatarEl(null, SITE.dataDir, "lg");
+  if (art) face.querySelector("img")?.setAttribute("src", art);
+  byId("nudge-art").replaceChildren(face);
+  const name = byId("result-answer").textContent ?? "";
+  byId("nudge-kicker").textContent = won && name ? t("nudgeCaught", { name }) : t("nudgeKicker");
+  dialog.showModal();
+}
+
+function setupNudge() {
+  const dialog = /** @type {HTMLDialogElement} */ (byId("nudge-dialog"));
+  byId("nudge-google").addEventListener("click", () =>
+    cloud.signInWithGoogle().catch(() => toast(t("authErrNetwork"), { tone: "error" })),
+  );
+  byId("nudge-email").addEventListener("click", () => {
+    dialog.close();
+    account?.open();
+  });
+}
+
+/** Recupera la sesión y une el progreso de la nube antes de empezar (con un límite). */
+async function cloudBeforeStart() {
+  if (!account) return;
+  const returning = new URLSearchParams(window.location.search).has("code");
+  const ready = cloud.init().catch((error) => {
+    console.warn("Cuenta no disponible:", error);
+    return { changes: 0, error: null };
+  });
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), CLOUD_WAIT_MS));
+  const first = await Promise.race([ready, timeout]);
+  const after = (result) => {
+    if (result?.error) account.showError(result.error);
+    else if (result?.confirmedElsewhere) account.showError(t("acctConfirmed"), "ok");
+    else if (cloud.state.recovery && cloud.state.user) account.open();
+    else if (returning && cloud.state.user) {
+      toast(t("acctWelcome", { name: cloud.state.profile?.name ?? "" }), { tone: "success" });
+      if (cloud.state.imported > 0) toast(t("acctImported"), { tone: "success", duration: 3500 });
+    }
+  };
+  if (first) return after(first);
+  // La nube tarda: se juega ya y, si trae algo nuevo, se avisa.
+  ready.then((result) => {
+    after(result);
+    if (result.changes > 0) {
+      if (document.body.dataset.view === "home") reloadWithProgress({ notes: [t("acctUpdated")] });
+      else toast(t("acctUpdated"), { tone: "success", duration: 4000 });
+    }
+  });
+}
+
 async function boot() {
   setupSync();
+  setupAccount();
   try {
     const after = sessionStorage.getItem("epidex:synced");
     if (after !== null) {
@@ -217,7 +396,9 @@ async function boot() {
     // Sin sessionStorage: no hay aviso pendiente.
   }
   await syncFromLink();
+  await cloudBeforeStart();
   await start();
+  afterReload();
 }
 
 if (!setupLanguage()) boot();

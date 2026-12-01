@@ -265,6 +265,10 @@ export class GameController {
     });
     this.storage.saveStats(this.stats);
     this.recordDex();
+    // Para la cuenta (main.js): enviarla al servidor o invitar a iniciar sesión.
+    window.dispatchEvent(
+      new CustomEvent("epidex:finished", { detail: { mode: this.collection.id, game: this.state } }),
+    );
     this.renderer.setCircles(circlesToShow(this.state));
     this.renderer.complete();
     this.justFinished = true;
