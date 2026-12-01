@@ -11,10 +11,10 @@ navegador. Con cuenta (Google o correo y contraseña):
   mejorarla, y ganada solo si de verdad se acertó. Las estadísticas, las rachas y la
   Pokédex se reconstruyen a partir de eso (`web/js/core/account-progress.js`). Cambiar el
   `localStorage` a mano no sirve: se sobrescribe.
-- **Lo jugado sin cuenta se añade una sola vez**: la primera vez que se entra con progreso
-  de invitado en el navegador (`import_guest_progress`, revisado contra el calendario).
-  Después manda la cuenta: si entras en otro navegador, lo que hubiera ahí se sustituye por
-  lo de la cuenta. Al cerrar sesión, el navegador se queda vacío.
+- **Lo jugado sin cuenta se une al entrar**: cada vez que entras en un navegador, lo que
+  hubieras jugado ahí sin cuenta se añade a la cuenta (`import_guest_progress`, revisado
+  contra el calendario). Solo se añaden los días que la cuenta aún no tenga: lo de la cuenta
+  nunca se pisa. Después, ese navegador muestra el progreso de la cuenta.
 - **Foto de perfil**: un Pokémon (los iniciales de Kanto, Pikachu y Eevee siempre; el resto
   se desbloquea al capturarlo), la foto de Google o una foto subida (se recorta y se reduce
   a 256×256 en el navegador).

@@ -3166,3 +3166,52 @@ a.big-btn {
 }
 
 .sticker-picker--compact .sticker-emoji { font-size: 1.4rem; }
+
+/* ---- Móvil: tu ficha y los amigos, arriba y en una fila ---------------------- */
+
+.home-me:empty,
+.home-me:not(:has(> :not([hidden]))) { display: none; }
+
+.home-me {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.home-me:has(> #home-friends:not([hidden])) {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+.home-me .trainer-chip,
+.home-me .friends-chip {
+  min-height: 58px;
+  margin: 0;
+}
+
+.home-me:has(> #home-friends:not([hidden])) .trainer-chip {
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+}
+
+/* En la fila, el botón "Ver" sobra: toda la ficha se pulsa. */
+.home-me:has(> #home-friends:not([hidden])) .trainer-chip-cta { display: none; }
+.home-me .trainer-chip-kicker { font-size: 0.68rem; }
+
+.home-me .friends-chip {
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.home-me .friends-chip-text { flex: none; }
+.home-me .friends-chip-faces { display: none; }
+
+/* Sin cuenta: "Guarda tu progreso" en dos líneas, sin cortarlo. */
+.home-me .trainer-chip:not(.is-signed-in) .trainer-chip-name {
+  font-size: 0.95rem;
+  line-height: 1.1;
+  white-space: normal;
+}
+
+.home-me:has(> #home-friends:not([hidden])) .trainer-chip:not(.is-signed-in) .trainer-chip-kicker { display: none; }

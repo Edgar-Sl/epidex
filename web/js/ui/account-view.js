@@ -407,6 +407,17 @@ export function createAccountView({ dialog, body, t, dataDir, locale, legalHref,
       }),
     );
 
+    const switchAcct = h("button", { type: "button", class: "big-btn big-btn--quiet", disabled: busy, text: t("acctSwitch") });
+    switchAcct.addEventListener("click", () =>
+      run(async () => {
+        let ok = await cloud.signOut();
+        if (!ok && window.confirm(t("acctSignOutOffline"))) ok = await cloud.signOut({ force: true });
+        if (!ok) return;
+        view = "auth";
+        onProgressChanged({ reopen: "always", notes: [t("acctSignedOut")] });
+      }),
+    );
+
     const extras = h("div", { class: "acct-extras" });
     if (cloud.hasPassword()) {
       const pw = h("button", { type: "button", class: "text-btn", text: t("acctChangePassword") });
@@ -451,7 +462,8 @@ export function createAccountView({ dialog, body, t, dataDir, locale, legalHref,
       ),
       msg(),
       h("p", { class: "acct-text acct-text--center", text: t("acctSyncInfo") }),
-      h("div", { class: "acct-actions" }, friendsBtn(), changePhoto, signOut),
+      h("div", { class: "acct-actions" }, friendsBtn(), changePhoto),
+      h("div", { class: "acct-actions acct-actions--row" }, switchAcct, signOut),
       extras,
     ];
   }

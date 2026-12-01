@@ -227,7 +227,7 @@ const AFTER_RELOAD_KEY = "epidex:after-reload";
 /**
  * Recarga para que todo (partida, rachas, menú) lea el progreso nuevo. Tras
  * recargar se enseñan los avisos y, si se pide, se vuelve a abrir la ficha.
- * @param {{reopen?: boolean, notes?: string[]}} [after]
+ * @param {{reopen?: boolean | "always", notes?: string[]}} [after]  "always": también sin sesión
  */
 function reloadWithProgress(after = {}) {
   try {
@@ -249,7 +249,7 @@ function afterReload() {
   }
   if (!after) return;
   for (const note of after.notes ?? []) toast(note, { tone: "success", duration: 3200 });
-  if (after.reopen && cloud.state.status === "signed-in") account?.open();
+  if (after.reopen === "always" || (after.reopen && cloud.state.status === "signed-in")) account?.open();
 }
 
 /** Botón de la cabecera y ficha del menú: la foto y el nombre, o "Entrar". */
@@ -439,7 +439,23 @@ async function cloudBeforeStart() {
   });
 }
 
+/**
+ * Tu ficha y el botón de amigos: en escritorio, junto a tu Pokédex; en móvil,
+ * arriba del todo (si no, quedan al fondo, después de todas las regiones).
+ */
+function placeMeChips() {
+  const wide = window.matchMedia("(min-width: 900px) and (min-height: 540px)");
+  const place = () => {
+    const chips = [byId("home-trainer"), byId("home-friends")];
+    if (wide.matches) byId("home-dex-title").closest(".home-dex").prepend(...chips);
+    else byId("home-me").append(...chips);
+  };
+  place();
+  wide.addEventListener("change", place);
+}
+
 async function boot() {
+  placeMeChips();
   setupSync();
   setupAccount();
   try {
