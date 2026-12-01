@@ -186,6 +186,10 @@ begin
   if v_uid is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
+  -- Solo una vez por cuenta: lo de invitado no se puede comprobar (con qué intentos se acertó).
+  if (select imported_at from public.profiles where id = v_uid) is not null then
+    return 0;
+  end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) > 20000 then
     raise exception 'bad items' using errcode = '22023';
   end if;

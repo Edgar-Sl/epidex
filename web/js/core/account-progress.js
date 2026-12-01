@@ -108,7 +108,7 @@ export function progressToWrite(local, derived) {
 }
 
 /**
- * Lo jugado sin cuenta en este navegador, para añadirlo a la cuenta al entrar:
+ * Lo jugado sin cuenta en este navegador, para añadirlo a la cuenta (una vez):
  * cada día de cada modo con su resultado.
  * @param {Record<string, any>} local
  * @returns {{mode: string, date: string, result: string}[]}

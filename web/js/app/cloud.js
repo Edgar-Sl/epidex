@@ -263,7 +263,6 @@ async function syncNow() {
     // (no vaya a borrarse lo de este navegador antes de añadirlo).
     state.profile ??= await loadProfile(user);
 
-    const fresh = freshSignIn;
     if (freshSignIn) {
       // Recién entrado: las partidas acabadas aquí sin cuenta (hoy o ayer) también
       // se envían; el servidor solo acepta las que sean válidas.
@@ -279,9 +278,9 @@ async function syncNow() {
     }
     await flushPending(sb);
 
-    // Lo jugado sin cuenta en este navegador se une a la cuenta al entrar (o si
-    // aún no se unió nada). El servidor solo añade los días que la cuenta no tenga.
-    if (fresh || !state.profile.imported_at) {
+    // Lo jugado sin cuenta se une a la cuenta una sola vez (la primera vez que se
+    // entra con progreso de invitado). El servidor solo añade los días que no tenga.
+    if (!state.profile.imported_at) {
       const items = guestItems(readProgress());
       if (items.length) {
         const { data: added, error } = await sb.rpc("import_guest_progress", { p_items: items });
