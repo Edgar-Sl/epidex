@@ -36,6 +36,9 @@ import { copyToClipboard } from "./app/share-action.js";
 import { GameStorage, dexStore } from "./app/storage.js";
 import { DEX_SIZE, dexCounts, emptyDex } from "./core/dex.js";
 import { avatarEl, createAccountView } from "./ui/account-view.js";
+import { createFriendsView } from "./ui/friends-view.js";
+import { FRIEND_PARAM } from "./app/friends-api.js";
+import { parseFriendCode } from "./core/friends.js";
 import { renderDex, renderDexKeys } from "./ui/dex-view.js";
 import { byId } from "./ui/dom.js";
 import { fitToViewport } from "./ui/fit.js";
@@ -122,6 +125,7 @@ async function start() {
   const refit = fitToViewport(byId("device"), () => game?.renderer.resize());
   try {
     const collections = await loadCollections();
+    allCollections = collections;
     const collection = pickCollection(collections);
 
     if (!collection) {
@@ -214,6 +218,9 @@ async function syncFromLink() {
 const CLOUD_WAIT_MS = 3500;
 
 let account = null;
+let friends = null;
+/** Modos de juego (se cargan al arrancar; los usa "Amigos"). */
+let allCollections = [];
 
 const AFTER_RELOAD_KEY = "epidex:after-reload";
 
@@ -270,6 +277,28 @@ function renderAccountBadges() {
   byId("home-trainer-cta").textContent = signedIn ? t("acctView") : t("acctSignInShort");
 }
 
+/** Botón "Amigos" del menú: caras de los primeros y regalos sin ver. */
+function renderFriendsBadge({ count, friends: list }) {
+  const badge = byId("home-friends-badge");
+  badge.hidden = count === 0;
+  badge.textContent = String(count);
+  badge.title = t("frBadge", { n: count });
+  byId("home-friends-faces").replaceChildren(
+    ...list.slice(0, 3).map((f) => avatarEl(f.avatar, SITE.dataDir, "xs")),
+  );
+}
+
+/** Enlace de amigo (?amigo=CÓDIGO): se quita de la URL y se ofrece añadirlo. */
+function friendFromLink() {
+  const url = new URL(window.location.href);
+  const raw = url.searchParams.get(FRIEND_PARAM);
+  if (raw === null) return;
+  url.searchParams.delete(FRIEND_PARAM);
+  window.history.replaceState(null, "", url);
+  const code = parseFriendCode(raw);
+  if (code && friends) friends.openInvite(code);
+}
+
 /** Cuentas: botón, diálogo y subir lo guardado. Sin Supabase configurado, nada. */
 function setupAccount() {
   if (!accountsEnabled()) return;
@@ -283,6 +312,33 @@ function setupAccount() {
     toast,
     getDex: () => dexStore.load(emptyDex()),
     onProgressChanged: reloadWithProgress,
+    onOpenFriends: () => friends?.open(),
+  });
+  friends = createFriendsView({
+    dialog: /** @type {HTMLDialogElement} */ (byId("friends-dialog")),
+    body: byId("friends-body"),
+    t,
+    dataDir: SITE.dataDir,
+    locale: LOCALE,
+    getCollections: () => allCollections,
+    getDex: () => dexStore.load(emptyDex()),
+    toast,
+    openAccount: () => account?.open(),
+    onSummary: renderFriendsBadge,
+  });
+  for (const id of ["home-friends", "result-friends"]) {
+    byId(id).hidden = false;
+    byId(id).addEventListener("click", () => friends?.open());
+  }
+  // Al entrar: el aviso de regalos y, si se abrió el enlace de un amigo sin sesión, añadirlo.
+  let wasSignedIn = false;
+  cloud.events.addEventListener("change", () => {
+    const signedIn = cloud.state.status === "signed-in";
+    if (signedIn && !wasSignedIn) {
+      friends?.refresh();
+      friends?.resumePending();
+    }
+    wasSignedIn = signedIn;
   });
   for (const id of ["open-account", "home-trainer"]) {
     byId(id).hidden = false;
@@ -399,6 +455,7 @@ async function boot() {
   await cloudBeforeStart();
   await start();
   afterReload();
+  friendFromLink();
 }
 
 if (!setupLanguage()) boot();

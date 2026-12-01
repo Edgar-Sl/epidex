@@ -18,6 +18,11 @@ navegador. Con cuenta (Google o correo y contraseña):
 - **Foto de perfil**: un Pokémon (los iniciales de Kanto, Pikachu y Eevee siempre; el resto
   se desbloquea al capturarlo), la foto de Google o una foto subida (se recorta y se reduce
   a 256×256 en el navegador).
+- **Amigos**: cada cuenta tiene un código de amigo y su QR (`?amigo=CÓDIGO`); al abrirlo se
+  ofrece añadir al dueño (amistad mutua). De cada amigo se ve cómo le ha ido hoy (sin el
+  Pokémon), su racha, su Pokédex junto a la tuya y sus capturas de días anteriores
+  (`friends_overview`). **Regalo diario**: una pegatina predefinida por amigo y día; los días
+  en que os enviáis los dos suman la **racha de amistad 🔥** (`web/js/core/friends.js`).
 - **Invitación**: al acabar una partida sin cuenta sale «Que no se te escape tu Pokédex»
   (como mucho una vez al día).
 
@@ -36,6 +41,8 @@ y sirviese el arte al acabar. Vale la pena si algún día hay clasificaciones.
 | `web/js/app/account-config.js` | URL y clave pública. Vacías = sin cuentas |
 | `web/js/app/cloud.js` | Sesión, sincronización y perfil (sin DOM) |
 | `web/js/ui/account-view.js` | Diálogo «Tu cuenta», ficha de entrenador y selector de foto |
+| `web/js/core/friends.js`, `web/js/app/friends-api.js`, `web/js/ui/friends-view.js` | Amigos: rachas y códigos, llamadas a Supabase, interfaz |
+| `web/vendor/qrcode.js` | qrcode-generator 1.4.4 (MIT), para el QR de amigo; se carga al abrir «Añadir amigo» |
 | `web/vendor/supabase.js` | supabase-js 2.120.0 en un solo módulo; solo se descarga si hay sesión o se abre «Tu cuenta» |
 
 ## Puesta en marcha
@@ -96,6 +103,10 @@ propio en *Authentication > Emails > SMTP Settings*, por ejemplo [Resend](https:
 (gratis hasta 3000 correos al mes). Con Google no hacen falta correos.
 
 ### Mantenimiento
+
+- **Al cambiar `schema.sql`** (por ejemplo, cuando se añadieron los amigos): Supabase >
+  SQL Editor > New query, pega el archivo **entero** y pulsa Run. Se puede ejecutar todas
+  las veces que haga falta: no borra datos.
 
 - **Al ampliar el calendario** (`[schedule] end_date`) o cambiarlo: `python -m pipeline.build`
   y después `python -m pipeline.supabase setup …` otra vez (o vuelve a pegar el seed). Si el

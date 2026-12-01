@@ -365,7 +365,7 @@ export const hasPassword = () =>
 /** @returns {Promise<Profile>} */
 async function loadProfile(user) {
   const sb = await client();
-  const { data, error } = await sb.from("profiles").select("id, name, avatar, created_at, imported_at").eq("id", user.id).maybeSingle();
+  const { data, error } = await sb.from("profiles").select("id, name, avatar, created_at, imported_at, friend_code").eq("id", user.id).maybeSingle();
   if (error) throw error;
   if (data) return data;
   // Sin perfil (p. ej. cuentas de antes de crear el trigger): se crea.

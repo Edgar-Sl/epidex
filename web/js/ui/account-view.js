@@ -83,10 +83,11 @@ async function toSquareWebp(file) {
  * @param {string} options.legalHref
  * @param {(message: string, options?: object) => void} options.toast
  * @param {() => any} options.getDex
+ * @param {() => void} [options.onOpenFriends] Abre "Amigos".
  * @param {(after?: {reopen?: boolean, notes?: string[]}) => void} options.onProgressChanged
  *   Al entrar con progreso nuevo o al salir: recarga (y, tras recargar, reabre la ficha y avisa).
  */
-export function createAccountView({ dialog, body, t, dataDir, locale, legalHref, toast, getDex, onProgressChanged }) {
+export function createAccountView({ dialog, body, t, dataDir, locale, legalHref, toast, getDex, onProgressChanged, onOpenFriends }) {
   /** @type {"auth" | "forgot" | "sent" | "recovery" | "profile" | "avatar"} */
   let view = "auth";
   let authMode = "signin"; // o "signup"
@@ -343,6 +344,16 @@ export function createAccountView({ dialog, body, t, dataDir, locale, legalHref,
     return pill;
   }
 
+  function friendsBtn() {
+    if (!onOpenFriends) return "";
+    const btn = h("button", { type: "button", class: "big-btn big-btn--yellow" }, icon("i-friends"), t("frTitle"));
+    btn.addEventListener("click", () => {
+      dialog.close();
+      onOpenFriends();
+    });
+    return btn;
+  }
+
   function profileView() {
     const s = cloud.state;
     const profile = s.profile ?? { name: "…", avatar: null };
@@ -440,7 +451,7 @@ export function createAccountView({ dialog, body, t, dataDir, locale, legalHref,
       ),
       msg(),
       h("p", { class: "acct-text acct-text--center", text: t("acctSyncInfo") }),
-      h("div", { class: "acct-actions" }, changePhoto, signOut),
+      h("div", { class: "acct-actions" }, friendsBtn(), changePhoto, signOut),
       extras,
     ];
   }

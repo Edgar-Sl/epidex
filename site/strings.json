@@ -75,7 +75,8 @@
     "nudge_text": "Sign in to keep your catches, streaks and stats safe and play on your phone and your computer. What you've played so far comes with you.",
     "nudge_google": "Continue with Google",
     "nudge_email": "Use email and password",
-    "nudge_later": "Not now"
+    "nudge_later": "Not now",
+    "friends": "Friends"
   },
   "es": {
     "locale": "es_ES",
@@ -152,6 +153,7 @@
     "nudge_text": "Inicia sesión para guardar tus capturas, rachas y estadísticas y jugar en el móvil y en el ordenador. Lo que llevas jugado se viene contigo.",
     "nudge_google": "Continuar con Google",
     "nudge_email": "Con correo y contraseña",
-    "nudge_later": "Ahora no"
+    "nudge_later": "Ahora no",
+    "friends": "Amigos"
   }
 }

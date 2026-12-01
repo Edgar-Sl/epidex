@@ -28,6 +28,15 @@ import { mergeDex, mergeGame, mergeProgress, mergeStats } from "../js/core/sync.
 import { decodeProgress, encodeProgress } from "../js/app/progress.js";
 import { deriveProgress, guestItems, playingGames, progressToWrite } from "../js/core/account-progress.js";
 import { DEFAULT_AVATAR, avatarChoices, avatarSrc, cleanName } from "../js/core/avatar.js";
+import {
+  caughtByGeneration,
+  formatFriendCode,
+  friendStreak,
+  giftState,
+  parseFriendCode,
+  playStreak,
+  unseenGifts,
+} from "../js/core/friends.js";
 
 // ---- Mini framework ------------------------------------------------------
 const tests = [];
@@ -499,6 +508,42 @@ test("avatares: desbloqueados, rutas seguras y nombres", () => {
   assertEqual(avatarSrc("https://x.supabase.co/a.webp", "data"), "https://x.supabase.co/a.webp");
   assertEqual(cleanName("  Ash   Ketchum  "), "Ash Ketchum");
   assertEqual(cleanName("x".repeat(40)).length, 24);
+});
+
+// ---- friends.js ---------------------------------------------------------------
+test("códigos de amigo: del enlace, con guion, en minúsculas", () => {
+  assertEqual(parseFriendCode("abcd-2345"), "ABCD2345");
+  assertEqual(parseFriendCode("https://epidex.pages.dev/es/?amigo=ABCD2345"), "ABCD2345");
+  assertEqual(parseFriendCode("Mira: https://x.dev/?modo=gen1&amigo=abcd2345 ¡añádeme!"), "ABCD2345");
+  assertEqual(parseFriendCode("ABCD1234"), null, "el 1 no existe");
+  assertEqual(parseFriendCode("hola"), null);
+  assertEqual(formatFriendCode("ABCD2345"), "ABCD-2345");
+});
+
+test("racha de amistad: días seguidos con regalo de los dos", () => {
+  const g = (mine, day) => ({ mine, day, sticker: "hi" });
+  const both = (d) => [g(true, d), g(false, d)];
+  const gifts = [...both("2026-11-28"), ...both("2026-11-29"), ...both("2026-11-30"), g(true, "2026-12-01")];
+  assertEqual(friendStreak(gifts, "2026-12-01"), 3, "hoy a medias: sigue viva desde ayer");
+  assertEqual(giftState(gifts, "2026-12-01"), { sent: "hi", received: null, streak: 3, atRisk: true });
+  const done = [...gifts, g(false, "2026-12-01")];
+  assertEqual(giftState(done, "2026-12-01").streak, 4);
+  assertEqual(giftState(done, "2026-12-01").atRisk, false);
+  assertEqual(friendStreak(both("2026-11-29"), "2026-12-01"), 0, "un día sin regalos la rompe");
+  assertEqual(friendStreak([g(true, "2026-11-30")], "2026-12-01"), 0, "solo uno no cuenta");
+});
+
+test("racha de juego, capturas por generación y regalos sin ver", () => {
+  assertEqual(playStreak(["2026-11-30", "2026-11-29", "2026-11-27"], "2026-12-01"), 2);
+  assertEqual(playStreak(["2026-12-01", "2026-11-30"], "2026-12-01"), 2);
+  assertEqual(caughtByGeneration(["001", "151", "152", "1025"]), [2, 1, 0, 0, 0, 0, 0, 0, 1]);
+  const friends = [
+    { id: "a", gifts: [{ mine: false, day: "2026-12-01" }] },
+    { id: "b", gifts: [{ mine: true, day: "2026-12-01" }] },
+    { id: "c", gifts: [{ mine: false, day: "2026-11-30" }] },
+  ];
+  assertEqual(unseenGifts(friends, "2026-12-01", new Set()), 1);
+  assertEqual(unseenGifts(friends, "2026-12-01", new Set(["a:2026-12-01"])), 0);
 });
 
 // ---- Ejecutar ------------------------------------------------------------

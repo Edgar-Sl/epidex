@@ -335,3 +335,177 @@ drop policy if exists "avatars: borrar de mi carpeta" on storage.objects;
 create policy "avatars: borrar de mi carpeta" on storage.objects
   for delete to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- =============================================================================
+-- Amigos
+-- =============================================================================
+--   profiles.friend_code  código para añadirte (va en tu QR y en tu enlace)
+--   friendships           amistades (mutuas: un par por fila, user_a < user_b)
+--   gifts                 el regalo diario de uno a otro (uno por día y amigo);
+--                         los días en que os enviáis los dos suman racha de amistad
+-- Los amigos ven tu nombre, tu foto y tu progreso, pero NO qué Pokémon ha salido
+-- hoy (solo si acertaste y en cuántos intentos): friends_overview() lo filtra.
+
+-- Código de 8 caracteres sin los que se confunden (0/O, 1/I/L).
+create or replace function public.gen_friend_code()
+returns text language sql volatile set search_path = '' as $$
+  select string_agg(substr('23456789ABCDEFGHJKMNPQRSTUVWXYZ', 1 + floor(random() * 31)::int, 1), '')
+  from generate_series(1, 8)
+$$;
+
+alter table public.profiles add column if not exists friend_code text default public.gen_friend_code();
+update public.profiles set friend_code = public.gen_friend_code() where friend_code is null;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'profiles_friend_code_key') then
+    alter table public.profiles add constraint profiles_friend_code_key unique (friend_code);
+  end if;
+end $$;
+
+create table if not exists public.friendships (
+  user_a uuid not null references auth.users (id) on delete cascade,
+  user_b uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_a, user_b),
+  check (user_a < user_b)
+);
+
+alter table public.friendships enable row level security;
+drop policy if exists "friendships: las mías" on public.friendships;
+create policy "friendships: las mías" on public.friendships
+  for select to authenticated using ((select auth.uid()) in (user_a, user_b));
+revoke insert, update, delete on public.friendships from anon, authenticated;
+
+create table if not exists public.gifts (
+  sender uuid not null references auth.users (id) on delete cascade,
+  receiver uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  sticker text not null check (sticker in ('hi', 'cheer', 'fire', 'win', 'gg')),
+  created_at timestamptz not null default now(),
+  primary key (sender, receiver, day)
+);
+
+alter table public.gifts enable row level security;
+drop policy if exists "gifts: los míos" on public.gifts;
+create policy "gifts: los míos" on public.gifts
+  for select to authenticated using ((select auth.uid()) in (sender, receiver));
+revoke insert, update, delete on public.gifts from anon, authenticated;
+
+create index if not exists gifts_receiver on public.gifts (receiver, day);
+
+-- Nombre y foto del dueño de un código (para "¿Añadir a Ash?"). Nada más.
+create or replace function public.friend_preview(p_code text)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('name', p.name, 'avatar', p.avatar)
+  from public.profiles p where p.friend_code = upper(trim(p_code))
+$$;
+revoke execute on function public.friend_preview(text) from public;
+grant execute on function public.friend_preview(text) to anon, authenticated;
+
+-- Añade (a los dos a la vez) al dueño del código. Devuelve su id, nombre y foto.
+create or replace function public.add_friend(p_code text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_friend public.profiles;
+begin
+  if v_uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  select * into v_friend from public.profiles where friend_code = upper(trim(p_code));
+  if not found then
+    raise exception 'friend code not found' using errcode = 'P0002';
+  end if;
+  if v_friend.id = v_uid then
+    raise exception 'that is your own code' using errcode = '22023';
+  end if;
+  if (select count(*) from public.friendships where v_uid in (user_a, user_b)) >= 200 then
+    raise exception 'too many friends' using errcode = '22023';
+  end if;
+  insert into public.friendships (user_a, user_b)
+  values (least(v_uid, v_friend.id), greatest(v_uid, v_friend.id))
+  on conflict do nothing;
+  return jsonb_build_object('id', v_friend.id, 'name', v_friend.name, 'avatar', v_friend.avatar);
+end $$;
+revoke execute on function public.add_friend(text) from public, anon;
+grant execute on function public.add_friend(text) to authenticated;
+
+create or replace function public.remove_friend(p_friend uuid)
+returns void language sql security definer set search_path = '' as $$
+  delete from public.friendships
+  where user_a = least(auth.uid(), p_friend) and user_b = greatest(auth.uid(), p_friend);
+$$;
+revoke execute on function public.remove_friend(uuid) from public, anon;
+grant execute on function public.remove_friend(uuid) to authenticated;
+
+-- El regalo de hoy a un amigo (se puede cambiar de pegatina el mismo día).
+create or replace function public.send_gift(p_friend uuid, p_sticker text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.friendships
+    where user_a = least(v_uid, p_friend) and user_b = greatest(v_uid, p_friend)
+  ) then
+    raise exception 'not friends' using errcode = '22023';
+  end if;
+  insert into public.gifts (sender, receiver, day, sticker)
+  values (v_uid, p_friend, public.game_today(), p_sticker)
+  on conflict (sender, receiver, day) do update set sticker = excluded.sticker, created_at = now();
+end $$;
+revoke execute on function public.send_gift(uuid, text) from public, anon;
+grant execute on function public.send_gift(uuid, text) to authenticated;
+
+-- Todo lo que se enseña de cada amigo, en una sola llamada. De hoy, solo el
+-- resultado de cada modo (sin el Pokémon); capturas, solo las de días anteriores.
+create or replace function public.friends_overview()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid uuid := auth.uid();
+  v_today date := public.game_today();
+  v_out jsonb;
+begin
+  if v_uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  with f as (
+    select case when fs.user_a = v_uid then fs.user_b else fs.user_a end as id, fs.created_at
+    from public.friendships fs where v_uid in (fs.user_a, fs.user_b)
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', f.id,
+    'name', p.name,
+    'avatar', p.avatar,
+    'since', f.created_at,
+    'caught', (select count(distinct r.answer) from public.results r
+               where r.user_id = f.id and r.status = 'won'),
+    'seen', (select count(distinct r.answer) from public.results r
+             where r.user_id = f.id and not exists (
+               select 1 from public.results w
+               where w.user_id = f.id and w.answer = r.answer and w.status = 'won')),
+    'caught_ids', (select coalesce(jsonb_agg(distinct r.answer), '[]'::jsonb) from public.results r
+                   where r.user_id = f.id and r.status = 'won' and r.date < v_today),
+    'today', (select coalesce(jsonb_agg(jsonb_build_object('mode', r.mode, 'status', r.status, 'score', r.score)), '[]'::jsonb)
+              from public.results r where r.user_id = f.id and r.date = v_today),
+    'recent', (select coalesce(jsonb_agg(x order by x.date desc), '[]'::jsonb) from (
+                 select r.answer, r.mode, r.puzzle_id, r.date from public.results r
+                 where r.user_id = f.id and r.status = 'won' and r.date < v_today
+                 order by r.date desc limit 8) x),
+    'days', (select coalesce(jsonb_agg(d.date order by d.date desc), '[]'::jsonb) from (
+               select distinct r.date from public.results r
+               where r.user_id = f.id and r.date > v_today - 400) d),
+    'gifts', (select coalesce(jsonb_agg(jsonb_build_object('mine', g.sender = v_uid, 'day', g.day, 'sticker', g.sticker)
+                                        order by g.day desc), '[]'::jsonb)
+              from public.gifts g
+              where ((g.sender = v_uid and g.receiver = f.id) or (g.sender = f.id and g.receiver = v_uid))
+                and g.day > v_today - 400)
+  ) order by p.name), '[]'::jsonb)
+  into v_out
+  from f join public.profiles p on p.id = f.id;
+  return jsonb_build_object('today', v_today, 'friends', v_out);
+end $$;
+revoke execute on function public.friends_overview() from public, anon;
+grant execute on function public.friends_overview() to authenticated;
