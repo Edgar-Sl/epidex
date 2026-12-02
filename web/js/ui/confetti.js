@@ -12,9 +12,9 @@ const COLORS = ["var(--correct)", "var(--blue)", "#f5c542", "#4a90d9", "#e3664f"
 
 /**
  * @param {HTMLElement} origin Elemento desde cuyo centro sale el confeti.
- * @param {{count?: number}} [options]
+ * @param {{count?: number, container?: HTMLElement}} [options] container: dentro de un diálogo modal, el propio diálogo.
  */
-export function burstConfetti(origin, { count = 70 } = {}) {
+export function burstConfetti(origin, { count = 70, container = document.body } = {}) {
   if (prefersReducedMotion()) return;
   const box = origin.getBoundingClientRect();
   const layer = document.createElement("div");
@@ -35,6 +35,6 @@ export function burstConfetti(origin, { count = 70 } = {}) {
     if (i % 3 === 0) piece.classList.add("round");
     layer.append(piece);
   }
-  document.body.append(layer);
+  container.append(layer);
   setTimeout(() => layer.remove(), 2200);
 }

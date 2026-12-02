@@ -68,6 +68,7 @@ class SiteSettings:
     languages: tuple[str, ...] = ("en", "es")  # el primero va en la raíz
     goatcounter: str = ""  # código de GoatCounter (analítica sin cookies); vacío = sin analítica
     donate_url: str = ""  # enlace de donaciones (Ko-fi...); vacío = sin bloque «Apoya al creador»
+    adsense: str = ""  # ID de editor de AdSense ("ca-pub-…"); vacío = sin anuncios
     legal: LegalSettings = field(default_factory=LegalSettings)
 
     @classmethod
@@ -79,8 +80,14 @@ class SiteSettings:
             languages=tuple(str(lang) for lang in raw.get("languages", cls.languages)),
             goatcounter=str(raw.get("goatcounter", "")),
             donate_url=str(raw.get("donate_url", "")),
+            adsense=_adsense_id(str(raw.get("adsense", ""))),
             legal=LegalSettings.from_config(raw.get("legal", {})),
         )
+
+    @property
+    def ads(self) -> bool:
+        """¿Hay anuncios? (con AdSense configurado, o marcado a mano en ``[site.legal]``)."""
+        return bool(self.adsense) or self.legal.ads
 
     def path(self, lang: str) -> str:
         """Carpeta de la página de un idioma ("" para el principal, "es/"...)."""
@@ -116,6 +123,35 @@ def json_ld(site: SiteSettings, lang: str, texts: dict[str, Any]) -> str:
     if site.url:
         game["url"] = site.absolute(site.path(lang))
     return json.dumps(game, ensure_ascii=False).replace("</", "<\\/")
+
+
+ADSENSE_ID = re.compile(r"^ca-pub-\d{10,20}$")
+
+
+def _adsense_id(value: str) -> str:
+    """Normaliza el ID de editor ("pub-123…" o "ca-pub-123…"); vacío si no es válido."""
+    value = value.strip()
+    if value.startswith("pub-"):
+        value = f"ca-{value}"
+    if value and not ADSENSE_ID.match(value):
+        logger.warning("[site] adsense no parece un ID de editor (ca-pub-…): se ignora.")
+        return ""
+    return value
+
+
+def adsense_tag(site: SiteSettings) -> str:
+    """Script de AdSense (anuncios automáticos; dónde salen se elige en AdSense) o nada."""
+    if not site.adsense:
+        return ""
+    return (
+        '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'
+        f'?client={site.adsense}" crossorigin="anonymous"></script>'
+    )
+
+
+def ads_txt(site: SiteSettings) -> str:
+    """``ads.txt``: declara quién puede vender anuncios en este dominio."""
+    return f"google.com, {site.adsense.removeprefix('ca-')}, DIRECT, f08c47fec0942fa0\n"
 
 
 def analytics_tag(site: SiteSettings) -> str:
@@ -255,7 +291,7 @@ def render_page(
         "og_image": html.escape(site.absolute(og_image)),
         "lang_switch": switch,
         "json_ld": json_ld(site, lang, texts),
-        "analytics": analytics_tag(site),
+        "analytics": analytics_tag(site) + adsense_tag(site),
         "boot": boot_script(site, lang),
         "modulepreload": "\n  ".join(
             f'<link rel="modulepreload" href="{html.escape(m)}">' for m in modules or []
@@ -310,7 +346,7 @@ def render_legal(
     year = legal.updated[:4] if legal.updated[:4].isdigit() else str(datetime.date.today().year)
     values = {
         # Primero los párrafos que a su vez llevan marcadores.
-        "ads": texts["ads_on" if legal.ads else "ads_off"],
+        "ads": texts["ads_on" if site.ads else "ads_off"],
         "analytics": texts["analytics_on" if site.goatcounter else "analytics_off"],
         "donations": texts.get("donations_on", "") if site.donate_url else "",
         "lang": lang,
@@ -397,6 +433,12 @@ def build_site(
                 "Aviso legal incompleto: rellena %s en [site.legal] de config.toml.",
                 ", ".join(site.legal.missing()),
             )
+    ads_file = web_dir / "ads.txt"
+    if site.adsense:
+        ads_file.write_text(ads_txt(site), encoding="utf-8")
+        written.append(ads_file)
+    else:
+        ads_file.unlink(missing_ok=True)
     (web_dir / "robots.txt").write_text(robots_txt(site), encoding="utf-8")
     written.append(web_dir / "robots.txt")
     sitemap = web_dir / "sitemap.xml"

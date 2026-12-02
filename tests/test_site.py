@@ -91,3 +91,24 @@ def test_modulos_a_precargar(tmp_path):
     (js / "c.js").write_text('import { a } from "./app/a.js";')  # ciclo
     (js / "suelto.js").write_text("")
     assert module_graph(js) == ["js/app/a.js", "js/b.js", "js/c.js"]
+
+
+def test_adsense_script_ads_txt_y_privacidad(tmp_path):
+    raw = {"languages": ["en", "es"], "adsense": " pub-1234567890123456 "}
+    site = SiteSettings.from_config(raw)
+    assert site.adsense == "ca-pub-1234567890123456" and site.ads
+    assert SiteSettings.from_config({"adsense": "hola"}).adsense == ""  # mal escrito: se ignora
+    template = tmp_path / "page.html"
+    template.write_text(TEMPLATE + "{{analytics}}", encoding="utf-8")
+    (tmp_path / "strings.json").write_text(json.dumps(STRINGS), encoding="utf-8")
+    web = tmp_path / "web"
+    build_site(template, web, site)
+    page = (web / "index.html").read_text(encoding="utf-8")
+    assert "adsbygoogle.js?client=ca-pub-1234567890123456" in page
+    assert (web / "ads.txt").read_text() == (
+        "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n"
+    )
+    # Quitarlo: sin ID desaparecen el script y ads.txt.
+    build_site(template, web, SiteSettings(languages=("en", "es")))
+    assert "adsbygoogle" not in (web / "index.html").read_text(encoding="utf-8")
+    assert not (web / "ads.txt").exists()

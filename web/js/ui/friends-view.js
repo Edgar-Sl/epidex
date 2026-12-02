@@ -118,8 +118,9 @@ function setPending(code) {
  * @param {(m: string, opts?: object) => void} o.toast
  * @param {() => void} o.openAccount
  * @param {(badge: {count: number, friends: any[]}) => void} o.onSummary Para el botón del menú.
+ * @param {(friend: any, mode: "live" | "team") => void} [o.onBattle] Retar o luchar contra su equipo.
  */
-export function createFriendsView({ dialog, body, t, dataDir, locale, getCollections, getDex, toast, openAccount, onSummary }) {
+export function createFriendsView({ dialog, body, t, dataDir, locale, getCollections, getDex, toast, openAccount, onSummary, onBattle }) {
   /** @type {"list" | "add" | "friend" | "invite" | "signed-out"} */
   let view = "list";
   let data = null; // friends_overview()
@@ -462,6 +463,19 @@ export function createFriendsView({ dialog, body, t, dataDir, locale, getCollect
           h("div", {}, h("dt", { text: t("frYourCatches") }), h("dd", { class: "digits", text: String(dexCounts(mine).caught) })),
         ),
       ),
+      onBattle
+        ? h("div", { class: "acct-actions acct-actions--row friend-battle" },
+            button({ class: "big-btn" }, [icon("i-swords"), t("btChallenge")], () => {
+              dialog.close();
+              onBattle(friend, "live");
+            }),
+            friend.team?.length
+              ? button({ class: "big-btn big-btn--quiet" }, t("btVsTeam"), () => {
+                  dialog.close();
+                  onBattle(friend, "team");
+                })
+              : "")
+        : "",
       h("p", { class: "acct-section-title", text: t("frGiftTitle") }),
       h("p", { class: "acct-text", text: giftText }),
       g.atRisk ? h("p", { class: "acct-msg acct-msg--warn", text: t("frAtRisk", { n: g.streak }) }) : "",

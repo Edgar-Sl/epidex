@@ -23,7 +23,7 @@ import {
   shareUrl,
   today,
 } from "./app/data.js";
-import { LOCALE, setupLanguage, t } from "./app/i18n.js";
+import { LANG, LOCALE, setupLanguage, t } from "./app/i18n.js";
 import {
   clearProgressHash,
   importProgress,
@@ -111,6 +111,49 @@ function setupDialogs(getGame) {
     help.showModal();
     help.addEventListener("close", () => prefs.write("seenHelp", true), { once: true });
   }
+}
+
+// ---- Combate (se carga la primera vez que hace falta) -------------------------------
+
+let battleHubPromise = null;
+
+/** "Combate": equipo, combates y ranking (ui/battle-hub.js, import dinámico). */
+function battleHub() {
+  battleHubPromise ??= import("./ui/battle-hub.js").then(({ createBattleHub }) =>
+    createBattleHub({
+      dialog: /** @type {HTMLDialogElement} */ (byId("battle-hub")),
+      body: byId("battle-hub-body"),
+      battleDialog: /** @type {HTMLDialogElement} */ (byId("battle-dialog")),
+      battleRoot: byId("battle-root"),
+      inviteDialog: /** @type {HTMLDialogElement} */ (byId("battle-invite")),
+      inviteBody: byId("battle-invite-body"),
+      t,
+      lang: LANG,
+      dataDir: SITE.dataDir,
+      toast,
+      getDex: () => dexStore.load(emptyDex()),
+      openAccount: () => account?.open(),
+    }),
+  );
+  battleHubPromise.catch((error) => {
+    console.error(error);
+    battleHubPromise = null;
+    toast(t("btLoadError"), { tone: "error" });
+  });
+  return battleHubPromise;
+}
+
+function setupBattle() {
+  const open = (tab) => () => {
+    for (const d of document.querySelectorAll("dialog[open]")) /** @type {HTMLDialogElement} */ (d).close();
+    battleHub().then((hub) => hub.open(tab));
+  };
+  byId("home-battle").addEventListener("click", open("fight"));
+  byId("home-rank").addEventListener("click", open("rank"));
+  byId("result-battle").addEventListener("click", open("fight"));
+  // Enlace directo: epidex.pages.dev/#combate (o #ranking).
+  const fromHash = { "#combate": "fight", "#battle": "fight", "#ranking": "rank" }[window.location.hash];
+  if (fromHash) open(fromHash)();
 }
 
 /** Enseña las zonas de una pantalla ("home" o "game") y deja ocultas las de la otra. */
@@ -325,6 +368,7 @@ function setupAccount() {
     toast,
     openAccount: () => account?.open(),
     onSummary: renderFriendsBadge,
+    onBattle: (friend, mode) => battleHub().then((hub) => hub.withFriend(friend, mode)),
   });
   for (const id of ["home-friends", "result-friends"]) {
     byId(id).hidden = false;
@@ -337,6 +381,8 @@ function setupAccount() {
     if (signedIn && !wasSignedIn) {
       friends?.refresh();
       friends?.resumePending();
+      // Retos que te lleguen y "en línea" para tus amigos (sin frenar el arranque).
+      setTimeout(() => battleHub().then((hub) => hub.watch()), 1200);
     }
     wasSignedIn = signedIn;
   });
@@ -460,7 +506,7 @@ async function cloudBeforeStart() {
 function placeMeChips() {
   const wide = window.matchMedia("(min-width: 900px) and (min-height: 540px)");
   const place = () => {
-    const chips = [byId("home-trainer"), byId("home-friends")];
+    const chips = [byId("home-trainer"), byId("home-friends"), byId("home-arena")];
     if (wide.matches) byId("home-dex-title").closest(".home-dex").prepend(...chips);
     else byId("home-me").append(...chips);
   };
@@ -470,6 +516,7 @@ function placeMeChips() {
 
 async function boot() {
   placeMeChips();
+  setupBattle();
   setupSync();
   setupAccount();
   try {

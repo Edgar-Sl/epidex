@@ -76,7 +76,11 @@
     "nudge_google": "Continue with Google",
     "nudge_email": "Use email and password",
     "nudge_later": "Not now",
-    "friends": "Friends"
+    "friends": "Friends",
+    "battle": "Battle",
+    "battle_sub": "Team & rivals",
+    "ranking": "Ranking",
+    "battle_title": "Pokémon battle"
   },
   "es": {
     "locale": "es_ES",
@@ -154,6 +158,10 @@
     "nudge_google": "Continuar con Google",
     "nudge_email": "Con correo y contraseña",
     "nudge_later": "Ahora no",
-    "friends": "Amigos"
+    "friends": "Amigos",
+    "battle": "Combate",
+    "battle_sub": "Equipo y retos",
+    "ranking": "Ranking",
+    "battle_title": "Combate Pokémon"
   }
 }

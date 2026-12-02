@@ -23,6 +23,18 @@ navegador. Con cuenta (Google o correo y contraseña):
   Pokémon), su racha, su Pokédex junto a la tuya y sus capturas de días anteriores
   (`friends_overview`). **Regalo diario**: una pegatina predefinida por amigo y día; los días
   en que os enviáis los dos suman la **racha de amistad 🔥** (`web/js/core/friends.js`).
+- **Combates y ranking**: tu equipo se guarda en el servidor (`set_team` comprueba que lo
+  hayas capturado) y tu `@usuario` único con `set_username`. Retos a amigos
+  (`challenge_friend`, `answer_challenge`; llegan al momento con Realtime y, por si acaso, se
+  consultan cada 20 s), liga online (`find_match`, una cola que empareja por puntos) y
+  victorias contra el equipo de un amigo ausente (`record_team_win`, una al día por amigo). El
+  combate en directo lo ejecuta el navegador del anfitrión, y los dos se hablan por un canal de
+  Realtime Broadcast (`battle-<id>`) que solo conocen ellos. Al acabar, cada uno manda quién ha
+  ganado (`report_battle`): cuenta si coinciden, o lo que dijo uno si el otro no dice nada en 3
+  minutos. Los combates online acabados dan puntos de liga (`rate_pending`, tabla `league`, una
+  fila por jugador y temporada). `leaderboard` da el ranking de liga o capturados, entre amigos
+  o de todos (quien no se haya quitado, `profiles.ranked`). `heartbeat` marca quién está en
+  línea.
 - **Invitación**: al acabar una partida sin cuenta sale «Que no se te escape tu Pokédex»
   (como mucho una vez al día).
 
@@ -42,6 +54,7 @@ y sirviese el arte al acabar. Vale la pena si algún día hay clasificaciones.
 | `web/js/app/cloud.js` | Sesión, sincronización y perfil (sin DOM) |
 | `web/js/ui/account-view.js` | Diálogo «Tu cuenta», ficha de entrenador y selector de foto |
 | `web/js/core/friends.js`, `web/js/app/friends-api.js`, `web/js/ui/friends-view.js` | Amigos: rachas y códigos, llamadas a Supabase, interfaz |
+| `web/js/app/battle-api.js`, `web/js/app/battle-session.js` | Combates: llamadas a Supabase y canal en directo |
 | `web/vendor/qrcode.js` | qrcode-generator 1.4.4 (MIT), para el QR de amigo; se carga al abrir «Añadir amigo» |
 | `web/vendor/supabase.js` | supabase-js 2.120.0 en un solo módulo; solo se descarga si hay sesión o se abre «Tu cuenta» |
 
@@ -94,6 +107,13 @@ pública en `web/js/app/account-config.js`. Después solo falta commit + push.
    en `web/js/app/account-config.js`.
 
 </details>
+
+### Actualizar el esquema (p. ej. al añadir los combates)
+
+`schema.sql` se puede ejecutar todas las veces que haga falta: pégalo entero en el SQL Editor y
+dale a *Run* (o repite el `setup` de arriba). No borra nada. Para los combates no hace falta
+nada más: la tabla `battles` se añade sola a Realtime y los canales de los combates son
+públicos (Realtime > Settings > «Allow public access» activado, que es lo que viene por defecto).
 
 ### 4. Correos (importante con el plan gratuito)
 

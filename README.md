@@ -110,6 +110,65 @@ una tuya. Al acabar una partida sin cuenta, una invitación a crearla (como much
 Cómo se monta: [`supabase/README.md`](supabase/README.md). Sin configurar, el juego funciona igual
 que siempre.
 
+### Combate: el Duelo de epiciclos
+
+El botón **Combate** del menú (y «Combatir» en la ficha de cada amigo y al acabar una partida)
+abre el centro de combate, con tres pestañas:
+
+- **Equipo**: eliges 3 Pokémon de los que has capturado (más Pikachu, los iniciales de Kanto y
+  Eevee, que están siempre). Cada uno tiene su potencia, sus tipos y sus movimientos.
+- **Combatir**: la **Copa del día**, la **liga online** (contra alguien de tu nivel),
+  entrenamiento contra la máquina (fácil, normal o difícil) y tus **amigos**: retarlos en
+  directo (les llega el reto al momento) o, si no están, luchar contra su equipo, que lleva la
+  máquina. Todo el mundo tiene además a **EpiBot**, un amigo de práctica (también sin cuenta)
+  que lleva un Porygon, el Pokémon de la Copa y otros mecánicos, y sube de nivel cada vez que le
+  ganas (hasta el 6). Sus victorias se guardan en el navegador y no cuentan para el ranking.
+- **Ranking**: **Liga** (puntos y rango de la temporada) y **Capturados**, entre tus amigos o
+  de todos, con podio. Aquí eliges tu **@usuario** (único). Se puede salir del ranking de todos.
+
+Es un sistema propio, semiautomático y con habilidad:
+
+- **Pulso**: el ataque básico sale solo y da energía.
+- **Trazo** (teclas 1 y 2): con energía, gira un dial con forma de epiciclo y tocas cuando la
+  aguja pasa por la marca. Fallo ×0,6, bien ×1, perfecto ×1,3. El trazo fuerte gira más
+  rápido y tiene la marca más pequeña.
+- **Guardia** (Espacio): cuando el rival traza, un anillo se cierra sobre tu Pokémon. Si tocas
+  justo al cerrarse, bloqueas: perfecto no recibe daño y gana energía; bien, recibe el 40 %.
+  Cada intento gasta guardia (una barra que se recarga sola).
+- **Finta** (F): amaga un trazo por 20 de energía. No hace daño, pero el rival no lo distingue:
+  si intenta bloquearlo, pierde guardia y recuperas la energía.
+- **Cambio** (3 y 4): cuando quieras, y luego 12 s de espera. Si uno se debilita, eliges.
+- Cuentan la **tabla de tipos** (×1,5 eficaz, ×0,67 poco eficaz, ×0,4 si apenas afecta), la
+  afinidad de tipo (×1,2), un pequeño azar en el daño (±8 %) y los críticos (1 de cada 16, ×1,5).
+- **Potencia igualada**: las estadísticas base se comprimen hacia un mismo total conservando su
+  forma (un tanque sigue siendo un tanque). Con la misma habilidad, un equipo de legendarios
+  gana unos 2 de cada 3 combates a uno normal; jugando peor, pierde 4 de cada 5.
+- **Copa del día**: el Pokémon de ayer del modo nacional (ya resuelto, no destripa el de hoy)
+  inspira a los de su tipo: pegan un 10 % más ese día (él mismo, un 20 %).
+
+Gana quien debilita a los tres del rival; si pasan 3 minutos, quien tenga más en pie.
+
+**Liga**: los combates online dan o quitan puntos (tipo Elo, empezando en 1000) en temporadas
+mensuales, con rangos Bronce, Plata (1100), Oro (1250), Platino (1400), Diamante (1550) y
+Maestro (1700). Las 3 primeras victorias del día valen un 50 % más, y contra el mismo rival solo
+puntúan 3 combates al día. Para emparejar se busca a alguien con puntos parecidos (el margen
+crece cuanto más se espera). Los retos entre amigos son amistosos: no dan puntos.
+
+| Pieza | Dónde |
+|---|---|
+| Motor (turnos de 0,5 s, trazos, guardia, finta, cambios; con semilla, reproducible) | [`web/js/core/battle.js`](web/js/core/battle.js) |
+| Tabla de tipos, ataques y estadísticas | [`web/js/core/battle-data.js`](web/js/core/battle-data.js) |
+| La máquina (rival y modo Auto) | [`web/js/core/battle-ai.js`](web/js/core/battle-ai.js) |
+| Equipos, EpiBot | [`web/js/core/battle-team.js`](web/js/core/battle-team.js) |
+| Rangos de liga y Copa del día | [`web/js/core/league.js`](web/js/core/league.js) |
+| Contra la máquina, anfitrión e invitado online | [`web/js/app/battle-session.js`](web/js/app/battle-session.js) |
+| Servidor: retos, emparejar, resultados, ranking | [`web/js/app/battle-api.js`](web/js/app/battle-api.js), [`supabase/schema.sql`](supabase/schema.sql) |
+| Pantalla de combate y centro de combate | [`web/js/ui/battle-view.js`](web/js/ui/battle-view.js), [`web/js/ui/battle-hub.js`](web/js/ui/battle-hub.js), [`web/css/battle.css`](web/css/battle.css) |
+| Tipos y estadísticas de los 1025 | `web/data/battle.json` (`python -m pipeline.battle_data`) |
+
+Se carga solo al abrir «Combate» (o al entrar con cuenta, para avisar de los retos), así que no
+frena el juego diario.
+
 ### Compartir
 
 Al acabar, un botón grande de **WhatsApp** abre la app con el mensaje ya escrito, y debajo hay
@@ -178,6 +237,7 @@ python -m pipeline.serve               # http://localhost:8005/, sin caché (ver
 |---|---|
 | Menú principal | <http://localhost:8005/> (inglés) y <http://localhost:8005/es/> |
 | Jugar una región, otro día | `?modo=gen3`, `?modo=all&fecha=2026-11-25` |
+| Abrir directamente el combate o el ranking | `/#combate`, `/#ranking` |
 | Tests de JavaScript | <http://localhost:8005/dev/tests.html> |
 | Cualquier estado, para capturas | `dev/capture.html?modo=gen1&jugadas=fallo,pista:type&pokedex=40&ancho=390` (sin `modo`, el menú) |
 
@@ -207,7 +267,8 @@ revalida cada archivo.
 | [`site/page.html`](site/page.html), [`site/strings.json`](site/strings.json) | Plantilla y textos de la página (no edites `web/index.html`) |
 | `web/js/core/` | Lógica pura con tests: reglas, pistas, Pokédex, estadísticas, texto para compartir |
 | `web/js/app/`, `web/js/ui/` | Controlador, guardado, idiomas y piezas de interfaz |
-| `web/css/` | Tokens, componentes y la versión de escritorio |
+| `web/css/` | Tokens, componentes, la versión de escritorio y el combate |
+| [`pipeline/battle_data.py`](pipeline/battle_data.py) | Genera `web/data/battle.json` (tipos y estadísticas) desde PokeAPI |
 
 Si sale una generación nueva: añade su región en `pipeline/pokemon_collections.py`, sube `last`
 en `[images]` y el rango en `GENERATION_RANGES` de `web/js/core/dex.js`.

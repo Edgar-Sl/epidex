@@ -4,6 +4,11 @@
  */
 
 import { AnswerIndex } from "../js/core/answer-index.js";
+import { IMMUNE, SUPER, WEAK, battleStats, effectiveness, makeFighter, movesFor } from "../js/core/battle-data.js";
+import { CHARGE_ANIM, FEINT_COST, GUARD_COST, GUARD_MAX, GUARD_WINDOW, TRACE_MULT, canCharge, createBattle, damage, snapshot, stateFromSnap, step } from "../js/core/battle.js";
+import { cupLevel, dailyCup, tierOf } from "../js/core/league.js";
+import { aiInputs } from "../js/core/battle-ai.js";
+import { availableIds, botTeam, cleanTeam, cpuTeam, fightersOf } from "../js/core/battle-team.js";
 import { dateInTimeZone, findScheduleEntry, formatDuration, msUntilNextDay } from "../js/core/dates.js";
 import { chainPositions, evaluate, truncate } from "../js/render/epicycles.js";
 import {
@@ -47,6 +52,10 @@ function assertEqual(actual, expected, message = "") {
   const e = JSON.stringify(expected);
   if (a !== e) throw new Error(`${message} esperado ${e}, obtenido ${a}`);
 }
+function assert(condition, message = "") {
+  if (!condition) throw new Error(message || "assert");
+}
+
 function assertClose(actual, expected, tol = 1e-9) {
   if (Math.abs(actual - expected) > tol) throw new Error(`esperado ${expected}, obtenido ${actual}`);
 }
@@ -544,6 +553,200 @@ test("racha de juego, capturas por generación y regalos sin ver", () => {
   ];
   assertEqual(unseenGifts(friends, "2026-12-01", new Set()), 1);
   assertEqual(unseenGifts(friends, "2026-12-01", new Set(["a:2026-12-01"])), 0);
+});
+
+// ---- Combate ---------------------------------------------------------------
+const BATTLE_ROWS = {
+  "025": [["electric"], [35, 55, 40, 50, 50, 90], "a"],
+  "006": [["fire", "flying"], [78, 84, 78, 109, 85, 100], "b"],
+  "130": [["water", "flying"], [95, 125, 79, 60, 100, 81], "c"],
+  "050": [["ground"], [10, 55, 25, 35, 45, 95], "d"],
+  "150": [["psychic"], [106, 110, 90, 154, 90, 130], "e"],
+  "143": [["normal"], [160, 110, 65, 65, 110, 30], "f"],
+};
+const battleMap = new Map(Object.entries(BATTLE_ROWS));
+const fighter = (id) => makeFighter(id, BATTLE_ROWS[id]);
+
+test("combate: tabla de tipos", () => {
+  assertEqual(effectiveness("water", ["fire"]), SUPER);
+  assertEqual(effectiveness("electric", ["water", "flying"]), SUPER * SUPER);
+  assertEqual(effectiveness("electric", ["ground"]), IMMUNE);
+  assertEqual(effectiveness("fire", ["water", "rock"]), WEAK * WEAK);
+  assertEqual(effectiveness("normal", ["normal"]), 1);
+});
+
+test("combate: potencia igualada (un legendario no arrasa) y movimientos", () => {
+  const mewtwo = fighter("150");
+  const pika = fighter("025");
+  assert(pika.cp < mewtwo.cp, "Mewtwo sigue siendo algo más fuerte");
+  assert(mewtwo.cp / pika.cp < 1.2, "pero no mucho más");
+  assertEqual(battleStats([35, 55, 40, 50, 50, 90]).power, pika.cp);
+  const moves = movesFor(["normal", "flying"]);
+  assertEqual(moves.fast.type, "flying"); // los normal/volador atacan con volador
+  assertEqual(moves.charged.map((m) => m.type), ["normal", "flying"]);
+  assertEqual(fighter("006").art, "all/art/b.webp");
+});
+
+test("combate: daño con afinidad, eficacia y crítico", () => {
+  const pika = fighter("025");
+  const gyara = fighter("130");
+  const normal = damage(pika, pika.fast, gyara).dmg;
+  const crit = damage(pika, pika.fast, gyara, true).dmg;
+  assert(crit > normal, "el crítico hace más");
+  assert(damage(pika, pika.fast, fighter("050")).dmg < normal, "eléctrico apenas afecta a tierra");
+});
+
+/** Combate parado con el lado 0 a punto de lanzar su trazo fuerte. */
+function readyBattle(seed = 7) {
+  const st = createBattle({ teams: [[fighter("150")], [fighter("143")]], seed });
+  st.sides[0].team[0].energy = 100;
+  return st;
+}
+
+test("combate: el toque del trazo cambia el daño", () => {
+  const hitWith = (quality) => {
+    const st = readyBattle(3);
+    st.sides[1].guard = 0; // sin guardia: golpea tras el aviso
+    step(st, [{ side: 0, type: "charged", move: 1, quality }]);
+    let hit = null;
+    for (let i = 0; i < GUARD_WINDOW + 1 && !hit; i++) hit = step(st).find((e) => e.type === "charged");
+    return hit.dmg;
+  };
+  const [miss, good, perfect] = [0, 1, 2].map(hitWith);
+  assert(miss < good && good < perfect, `fallo < bien < perfecto (${miss}, ${good}, ${perfect})`);
+  assert(Math.abs(perfect / good - TRACE_MULT[2]) < 0.05, "perfecto ≈ ×1,3");
+});
+
+test("combate: guardia a tiempo (perfecto: sin daño y energía; bien: menos daño)", () => {
+  const st = readyBattle();
+  const events = step(st, [{ side: 0, type: "charged", move: 1, quality: 1 }]);
+  assertEqual(st.phase, "charge");
+  assert(events.some((e) => e.type === "chargeStart" && e.guardable), "se puede bloquear");
+  const energyBefore = st.sides[1].team[0].energy;
+  const hit = step(st, [{ side: 1, type: "guard", quality: 2 }]).find((e) => e.type === "charged");
+  assertEqual([hit.dmg, hit.guard], [0, 2]);
+  assertEqual(st.sides[1].guard, GUARD_MAX - GUARD_COST[2]);
+  assert(st.sides[1].team[0].energy > energyBefore, "el bloqueo perfecto da energía");
+  for (let i = 0; i < CHARGE_ANIM; i++) step(st);
+  assertEqual(st.phase, "fight");
+
+  const half = readyBattle();
+  step(half, [{ side: 0, type: "charged", move: 1, quality: 1 }]);
+  const blocked = step(half, [{ side: 1, type: "guard", quality: 1 }]).find((e) => e.type === "charged");
+  const full = readyBattle();
+  step(full, [{ side: 0, type: "charged", move: 1, quality: 1 }]);
+  let open = null;
+  for (let i = 0; i < GUARD_WINDOW + 1 && !open; i++) open = step(full).find((e) => e.type === "charged");
+  assert(blocked.dmg > 0 && blocked.dmg < open.dmg * 0.6, "bloqueo bien: menos de la mitad");
+  assertEqual(open.guard, null);
+  assertEqual(full.sides[1].guard, GUARD_MAX); // sin tocar no se gasta guardia
+});
+
+test("combate: la finta engaña a quien bloquea", () => {
+  const st = readyBattle();
+  st.sides[0].team[0].energy = 50;
+  step(st, [{ side: 0, type: "charged", move: 1, quality: 1, feint: true }]);
+  assertEqual(st.sides[0].team[0].energy, 50 - FEINT_COST);
+  const hit = step(st, [{ side: 1, type: "guard", quality: 2 }]).find((e) => e.type === "charged");
+  assert(hit.feint && hit.dmg === 0, "no hace daño");
+  assertEqual(st.sides[0].team[0].energy, 50); // recupera la energía
+  assert(st.sides[1].guard < GUARD_MAX - GUARD_COST[2], "pierde guardia extra");
+  assert(!canCharge(st, 0, 1), "en pausa no se lanza otro");
+});
+
+test("combate: KO, elegir el siguiente y fin", () => {
+  const st = createBattle({ teams: [[fighter("150"), fighter("006")], [fighter("050")]], seed: 1 });
+  st.sides[0].team[0].hp = 1;
+  st.sides[1].cd = 1;
+  st.sides[0].cd = 99;
+  let events = step(st);
+  assert(events.some((e) => e.type === "faint" && e.side === 0), "Mewtwo cae");
+  assertEqual(st.phase, "pick");
+  events = step(st, [{ side: 0, type: "switch", index: 1 }]);
+  assertEqual(st.sides[0].active, 1);
+  st.sides[1].team[0].hp = 1;
+  st.phase = "fight";
+  st.sides[0].cd = 1;
+  for (let i = 0; i < 4 && st.phase !== "over"; i++) step(st);
+  assertEqual(st.winner, 0);
+  assertEqual(st.reason, "ko");
+});
+
+test("combate: cambio voluntario con espera y rendirse", () => {
+  const st = createBattle({ teams: [[fighter("025"), fighter("130")], [fighter("006")]], seed: 1 });
+  step(st, [{ side: 0, type: "switch", index: 1 }]);
+  assertEqual(st.sides[0].active, 1);
+  step(st, [{ side: 0, type: "switch", index: 0 }]);
+  assertEqual(st.sides[0].active, 1); // aún no se puede volver a cambiar
+  step(st, [{ side: 1, type: "forfeit" }]);
+  assertEqual([st.phase, st.winner, st.reason], ["over", 0, "forfeit"]);
+  assertEqual(step(st), []);
+});
+
+test("combate: misma semilla y mismos inputs, mismo combate (y siempre acaba)", () => {
+  const teams = [[fighter("025"), fighter("006"), fighter("130")], [fighter("150"), fighter("143"), fighter("050")]];
+  const play = () => {
+    const st = createBattle({ teams, seed: 99 });
+    let r = 1;
+    const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    let n = 0;
+    while (st.phase !== "over" && n++ < 3000) step(st, [...aiInputs(st, 0, "hard", rand), ...aiInputs(st, 1, "normal", rand)]);
+    return st;
+  };
+  const a = play();
+  const b = play();
+  assertEqual(a.phase, "over");
+  assertEqual([a.winner, a.tick, JSON.stringify(a.sides)], [b.winner, b.tick, JSON.stringify(b.sides)]);
+});
+
+test("combate: el snapshot basta para que la máquina decida (invitado online)", () => {
+  const teams = [[fighter("025")], [fighter("130")]];
+  const st = createBattle({ teams, seed: 5 });
+  st.sides[1].team[0].energy = 100;
+  const copy = stateFromSnap(snapshot(st), teams);
+  const inputs = aiInputs(copy, 1, "hard", () => 0.5);
+  assert(inputs.some((i) => i.type === "charged"), "lanza el trazo");
+});
+
+test("combate: equipos", () => {
+  const dex = { entries: { "130": { status: "caught" }, "150": { status: "seen" }, "999": { status: "caught" } } };
+  assertEqual(availableIds(dex, battleMap), ["025", "130"]); // los de siempre que existan + capturados
+  assertEqual(cleanTeam(["130", "130", "150", 5, "025"], ["025", "130"]), ["130", "025"]);
+  const cpu = cpuTeam(battleMap, 1500, 4);
+  assertEqual(new Set(cpu).size, cpu.length);
+  assertEqual(cpuTeam(battleMap, 1500, 4), cpu);
+});
+
+test("liga: rangos y Copa del día", () => {
+  assertEqual(tierOf(1000).key, "bronze");
+  assertEqual(tierOf(1100).key, "silver");
+  assertEqual(tierOf(1800), { key: "master", min: 1700, next: null, progress: 1 });
+  assert(tierOf(1175).progress > 0.4 && tierOf(1175).progress < 0.6, "a medio camino de Oro");
+  const schedule = { days: [{ date: "2026-12-01", puzzle: "b" }, { date: "2026-12-02", puzzle: "a" }] };
+  const cup = dailyCup(schedule, "2026-12-02", battleMap);
+  assertEqual(cup, { date: "2026-12-01", id: "006", types: ["fire", "flying"] }); // el de ayer, no el de hoy
+  assertEqual(dailyCup(schedule, "2026-12-01", battleMap), null);
+  assertEqual([cupLevel(fighter("006"), cup), cupLevel(fighter("130"), cup), cupLevel(fighter("025"), cup)], [2, 1, 0]);
+  const [star, gyara, pika] = fightersOf(["006", "130", "025"], battleMap, cup);
+  assert(star.atk > fighter("006").atk * 1.15 && gyara.atk > fighter("130").atk && pika.atk === fighter("025").atk, "inspirados pegan más");
+});
+
+test("combate: equipo de EpiBot (Porygon delante, estable, sube con el nivel)", () => {
+  const rows = {
+    "137": [["normal"], [65, 60, 70, 85, 75, 40], "p"],
+    "233": [["normal"], [85, 80, 90, 105, 95, 60], "q"],
+    "081": [["electric", "steel"], [25, 35, 70, 95, 55, 45], "m"],
+    "376": [["steel", "psychic"], [80, 135, 130, 95, 90, 70], "g"],
+    "479": [["electric", "ghost"], [50, 50, 77, 95, 77, 91], "r"],
+  };
+  const index = new Map(Object.entries(rows));
+  const team = botTeam(index, 1200, 1, 5);
+  assertEqual(team.length, 3);
+  assert(["137", "233"].includes(team[0]), "abre con un Porygon");
+  assertEqual(new Set(team).size, 3);
+  assertEqual(botTeam(index, 1200, 1, 5), team);
+  const cp = (ids) => ids.reduce((sum, id) => sum + makeFighter(id, rows[id]).cp, 0);
+  assert(cp(botTeam(index, 1200, 6, 5)) >= cp(team), "más nivel, no más flojo");
 });
 
 // ---- Ejecutar ------------------------------------------------------------
