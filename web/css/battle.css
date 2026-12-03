@@ -1004,7 +1004,7 @@
 .bt-hud[data-hp="mid"] .bt-hp-fill { background: var(--hp-mid); }
 .bt-hud[data-hp="low"] .bt-hp-fill { background: var(--hp-low); }
 
-.bt-hud-nums { justify-self: end; font-size: 0.82rem; }
+.bt-hud-nums { flex: none; font-size: 0.82rem; }
 
 /* Guardia: barra azul fina bajo los PS (gris si no llega para bloquear) */
 .bt-guard {
@@ -1220,15 +1220,14 @@
   100% { opacity: 0; clip-path: inset(0 0 0 100%); }
 }
 
-/* Tocar a tiempo: capa transparente sobre la arena */
-.bt-tap {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
+/* Tocar a tiempo: con el dial o el anillo a la vista, toda la pantalla es un botón */
+.bt-screen.is-tapping {
   cursor: pointer;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+.bt-screen.is-tapping .bt-controls { filter: saturate(0.6) brightness(0.85); }
 
 /* Dial del trazo: un epiciclo con la marca del color del tipo */
 .bt-dial {
@@ -2251,3 +2250,212 @@
   .bt-end-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .bt-end-actions .big-btn { min-height: 40px; }
 }
+
+
+/* ---- Más claro: barras con nombre, energía a la vista, dial y anillo que avisan ---- */
+
+/* PS y guardia: cada barra con su etiqueta (la guardia con un escudo, más fina) */
+.bt-hp-row,
+.bt-guard-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+}
+
+.bt-bar-tag {
+  font-size: 0.62rem;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  color: var(--muted);
+}
+
+.bt-shield {
+  width: 18px;
+  height: 18px;
+  justify-self: center;
+  fill: #8fd1ff;
+  stroke: var(--outline);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.bt-guard-row .bt-guard { margin-top: 0; }
+[data-guard="low"] .bt-shield,
+.bt-my-guard[data-guard="low"] .bt-shield { fill: #9a9aa6; }
+
+/* La guardia, a rayas: no se confunde con los PS */
+.bt-guard-fill {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.35) 0 4px, transparent 4px 8px),
+    linear-gradient(90deg, #8fd1ff, var(--blue));
+}
+
+[data-guard="low"] .bt-guard-fill { background: #9a9aa6; }
+
+.bt-my-guard .bt-shield { width: 20px; height: 20px; }
+
+/* Rótulos de los grupos de botones */
+.bt-bench,
+.bt-moves { position: relative; }
+
+.bt-bench[data-label]::before,
+.bt-moves[data-label]::before {
+  content: attr(data-label);
+  position: absolute;
+  top: -2px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.bt-bench[data-label]::before { left: 0; }
+.bt-moves[data-label]::before { right: 0; }
+.bt-bench { padding-top: 18px; }
+.bt-moves { padding-top: 18px; }
+
+/* Energía: "28/35" mientras se llena; "¡Listo!" en una pastilla cuando se puede lanzar */
+.bt-move-cost {
+  min-height: 1.5em;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  color: #ffd9d3;
+  white-space: nowrap;
+}
+
+.bt-move.is-ready .bt-move-cost {
+  border: 2px solid var(--outline);
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 900;
+}
+
+.bt-move.is-ready .bt-move-cost::before { content: ""; margin: 0; }
+.bt-move-name { min-height: 0; }
+
+/* Primer combate: una mano señala el trazo listo */
+.bt-move.is-hinted { position: relative; }
+.bt-move.is-hinted::before {
+  content: "👆";
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  z-index: 2;
+  font-size: 1.9rem;
+  translate: -10% 0;
+  filter: drop-shadow(0 2px 0 var(--outline));
+  animation: point 0.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes point { 50% { transform: translateY(-10px); } }
+
+/* Pulso: "PULSO · Placaje" */
+.bt-fast { min-width: 0; }
+.bt-fast-kicker {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.bt-fast-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Dial: la marca con borde (se ve con cualquier color de tipo), la pista de la única
+   pasada y la marca encendida mientras la aguja está dentro */
+.bt-dial { gap: 6px; }
+.bt-dial-edge { fill: none; stroke: var(--outline); stroke-width: 16; stroke-linecap: round; }
+.bt-dial-good { fill: none; stroke: var(--type); stroke-width: 11; stroke-linecap: round; opacity: 1; }
+.bt-dial-perfect { stroke-width: 11; }
+.bt-dial-track { fill: none; stroke: rgba(27, 27, 31, 0.18); stroke-width: 3; stroke-dasharray: 1 5; stroke-linecap: round; }
+.bt-dial-hint { order: 0; min-width: 9em; transition: background-color 0.08s, transform 0.08s; }
+.bt-dial-svg { order: 1; }
+
+.bt-dial.is-hot .bt-dial-hint { background: var(--yellow); transform: scale(1.12); }
+.bt-dial.is-hot .bt-dial-good,
+.bt-dial.is-hot .bt-dial-perfect { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px var(--yellow)); }
+.bt-dial.is-hot .bt-dial-epi { fill: var(--yellow); }
+
+/* Al tocar: la aguja se queda y el dial se va con el resultado */
+.bt-dial.is-done { animation: dial-out 0.42s ease-in forwards; }
+.bt-dial.is-done.q2 .bt-dial-hint { background: var(--yellow); }
+.bt-dial.is-done.q1 .bt-dial-hint { background: var(--hp-high); }
+.bt-dial.is-done.q0 .bt-dial-hint { background: #ffb4a8; }
+
+@keyframes dial-out {
+  0%, 55% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 0.85; }
+}
+
+/* Anillo de guardia: azul mientras se acerca, amarillo cuando es el momento,
+   brilla en el instante perfecto y se apaga si llegas tarde */
+.bt-guard-ring { z-index: 6; }
+
+.bt-guard-target {
+  border: 6px dashed rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 3px var(--outline), inset 0 0 0 3px var(--outline), inset 0 0 30px rgba(143, 209, 255, 0.5);
+}
+
+.bt-guard-closing { border-width: 8px; transition: border-color 0.06s; }
+.bt-guard-ring.is-good .bt-guard-closing { border-color: var(--yellow); }
+.bt-guard-ring.is-good .bt-guard-target { border-style: solid; border-color: var(--yellow); }
+.bt-guard-ring.is-perfect .bt-guard-closing,
+.bt-guard-ring.is-perfect .bt-guard-target { box-shadow: 0 0 0 3px var(--outline), 0 0 22px 8px var(--yellow); }
+.bt-guard-ring.is-late { opacity: 0.4; }
+
+.bt-guard-hint {
+  top: auto;
+  bottom: 100%;
+  margin-bottom: 4px;
+  padding: 2px 12px;
+  border: 3px solid var(--outline);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 1rem;
+  -webkit-text-stroke: 0;
+}
+
+.bt-guard-ring.is-good .bt-guard-hint { background: var(--yellow); font-size: 1.2rem; }
+
+/* Cartel pequeño arriba cuando hay que defenderse */
+.bt-banner.is-top { top: 3%; transform: skewY(-3deg); font-size: clamp(0.85rem, 4cqw, 1.1rem); padding: 3px 12px; z-index: 7; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-move.is-hinted::before { animation: none; }
+  .bt-dial.is-done { animation-duration: 0.01s; animation-delay: 0.35s; }
+}
+
+/* Pantallas bajas: sin rótulos de grupo ni etiqueta de PS */
+@media (max-height: 520px) {
+  .bt-bench[data-label]::before,
+  .bt-moves[data-label]::before { display: none; }
+  .bt-bench,
+  .bt-moves { padding-top: 0; }
+  .bt-hp-row { grid-template-columns: minmax(0, 1fr); }
+  .bt-hp-row .bt-bar-tag { display: none; }
+}
+
+/* Apaisado: los grupos ya van en columna; rótulo centrado arriba */
+@media (min-aspect-ratio: 5/4) and (min-width: 640px) {
+  .bt-moves[data-label]::before { left: 0; right: 0; text-align: center; }
+  .bt-bench { padding-top: 20px; }
+}
+
+/* Móvil: sitio para "PULSO · Placaje" junto a la finta y la guardia */
+@media (max-width: 520px) {
+  .bt-info { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .bt-fast { gap: 5px; }
+  .bt-fast .type-dot,
+  .bt-feint-glyph { display: none; }
+  .bt-feint { gap: 4px; padding-inline: 10px; }
+}
+
+/* La mano señala el orbe desde un lado, sin tapar el nombre */
+.bt-move.is-hinted::before { top: 34px; left: auto; right: -14px; translate: 0 0; }

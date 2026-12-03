@@ -7,6 +7,8 @@
  * (app/battle-session.js) y le pasa lo que decide el jugador.
  *
  * Teclado: 1 y 2 trazos · F finta · 3 y 4 cambiar · Espacio: tocar (dial y guardia).
+ * Con el dial o el anillo a la vista, tocar en cualquier parte de la pantalla cuenta.
+ * En los primeros combates salen consejos en la línea de texto (TIPS_KEY).
  */
 
 import { aiInputs } from "../core/battle-ai.js";
@@ -37,6 +39,23 @@ const DIAL = { cheap: { period: 1250, zones: [11, 32] }, nuke: { period: 980, zo
 /** Anillo de guardia: lo que tarda en cerrarse y márgenes (ms) de [perfecto, bien]. */
 const GUARD_MS = 1300;
 const GUARD_ZONES = [110, 260];
+
+/** Escudo de la guardia (para no confundir su barra con la de PS). */
+const shieldIcon = () => {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "bt-shield");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M12 2 4 5.2v6.1c0 5 3.4 9.3 8 10.7 4.6-1.4 8-5.7 8-10.7V5.2z");
+  svg.append(path);
+  return svg;
+};
+
+/** Primeros combates: consejos en la línea de texto (se guardan cuántos llevas). */
+const TIPS_KEY = "epidex:bt-tips";
+const TIP_BATTLES = 3;
 
 const typeVar = (type) => `--type: var(--t-${type}); --type-ink: var(--t-${type}-ink, #fff)`;
 
@@ -72,6 +91,16 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
     const stats = { dealt: 0, crits: 0, supers: 0, charged: 0, perfect: 0, blocks: 0 };
     const shown = [null, null]; // índice que se ve en cada lado
     let countdown = 0;
+    // Consejos en los primeros combates.
+    let tips = false;
+    try {
+      const n = Number(localStorage.getItem(TIPS_KEY)) || 0;
+      tips = n < TIP_BATTLES;
+      localStorage.setItem(TIPS_KEY, String(n + 1));
+    } catch {
+      // sin almacenamiento: sin consejos
+    }
+    const tipped = { trace: false, guard: 0 };
 
     // Auto del invitado online: decide sobre el último turno recibido.
     if ("autoPolicy" in session) {
@@ -91,10 +120,9 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       el.guard = h("span", { class: "bt-guard-fill" });
       el.append(
         h("div", { class: "bt-hud-top" }, el.name, el.cp),
-        h("div", { class: "bt-hud-mid" }, el.types),
-        h("div", { class: "bt-hp", role: "presentation" }, el.trail, el.fill),
-        h("div", { class: "bt-guard", role: "presentation" }, el.guard),
-        side === me ? el.nums : "",
+        h("div", { class: "bt-hud-mid" }, el.types, el.nums),
+        h("div", { class: "bt-hp-row" }, h("span", { class: "bt-bar-tag", text: t("btHp") }), h("div", { class: "bt-hp", role: "presentation" }, el.trail, el.fill)),
+        h("div", { class: "bt-guard-row", title: t("btGuard") }, shieldIcon(), h("div", { class: "bt-guard", role: "presentation" }, el.guard)),
       );
       return el;
     };
@@ -112,8 +140,6 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
     const floats = h("div", { class: "bt-floats", "aria-hidden": "true" });
     const banner = h("div", { class: "bt-banner", "aria-hidden": "true" });
     const overlay = h("div", { class: "bt-overlay", hidden: true });
-    // Capa para tocar en cualquier parte de la arena (dial y guardia).
-    const tapLayer = h("div", { class: "bt-tap", hidden: true });
     const arena = h(
       "div",
       { class: "bt-arena" },
@@ -125,7 +151,6 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       fx,
       floats,
       banner,
-      tapLayer,
       overlay,
     );
 
@@ -178,12 +203,12 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
 
     const fastLabel = h("span", { class: "bt-fast" });
     const myGuard = h("span", { class: "bt-guard-fill" });
-    const myGuardBox = h("span", { class: "bt-my-guard" }, h("span", { class: "bt-my-guard-label", text: t("btGuard") }), h("span", { class: "bt-guard" }, myGuard));
+    const myGuardBox = h("span", { class: "bt-my-guard" }, shieldIcon(), h("span", { class: "bt-my-guard-label", text: t("btGuard") }), h("span", { class: "bt-guard" }, myGuard));
     const controls = h(
       "div",
       { class: "bt-controls" },
-      h("div", { class: "bt-bench", role: "group", "aria-label": t("btBench") }, ...benchBtns),
-      h("div", { class: "bt-moves", role: "group", "aria-label": t("btCharged") }, ...moveBtns),
+      h("div", { class: "bt-bench", role: "group", "aria-label": t("btBench"), "data-label": t("btBench") }, ...benchBtns),
+      h("div", { class: "bt-moves", role: "group", "aria-label": t("btCharged"), "data-label": t("btCharged") }, ...moveBtns),
       h("div", { class: "bt-info" }, fastLabel, feintBtn, myGuardBox),
     );
 
@@ -208,12 +233,16 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       el.trail.style.transition = "none";
       shown[side] = index;
       if (side === me) {
-        fastLabel.replaceChildren(h("span", { class: "type-dot", style: typeVar(f.fast.type) }), moveName(f.fast.key, lang));
+        fastLabel.replaceChildren(
+          h("span", { class: "bt-fast-kicker", text: t("btPulse") }),
+          h("span", { class: "type-dot", style: typeVar(f.fast.type) }),
+          h("span", { class: "bt-fast-name", text: moveName(f.fast.key, lang) }),
+        );
+        fastLabel.title = t("btHowPulse");
         moveBtns.forEach((b, i) => {
           const m = f.charged[i];
           b.setAttribute("style", typeVar(m.type));
           b.label.textContent = moveName(m.key, lang);
-          b.cost.textContent = String(m.energy);
           b.title = `${moveName(m.key, lang)} · ${typeName(m.type, lang)} · ${t("btPower")} ${m.power} · ${m.energy} ${t("btEnergy")}`;
           b.setAttribute("aria-label", b.title);
         });
@@ -237,7 +266,7 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
           el.trail.style.width = `${ratio * 100}%`;
         });
         el.dataset.hp = ratio > 0.5 ? "high" : ratio > 0.2 ? "mid" : "low";
-        el.nums.textContent = `${hp} / ${f.hp}`;
+        el.nums.textContent = side === me ? `${hp} / ${f.hp}` : `${Math.ceil(ratio * 100)} %`;
         el.guard.style.width = `${(s.guard / GUARD_MAX) * 100}%`;
         el.dataset.guard = s.guard >= GUARD_MIN ? "ok" : "low";
       }
@@ -256,8 +285,14 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
         const ready = energy >= cost;
         b.style.setProperty("--fill", String(Math.min(1, energy / cost)));
         b.classList.toggle("is-ready", ready);
+        b.cost.textContent = ready ? t("btReady") : `${Math.floor(energy)}/${cost}`;
         b.disabled = !(ready && canAct) || dial !== null;
       });
+      if (tips && !tipped.trace && canAct && !session.auto && moveBtns.some((b) => b.classList.contains("is-ready"))) {
+        tipped.trace = true;
+        say(t("btTipTrace"));
+        moveBtns.find((b) => b.classList.contains("is-ready"))?.classList.add("is-hinted");
+      }
       feintBtn.disabled = !(energy >= FEINT_COST && canAct) || dial !== null;
       feintBtn.classList.toggle("is-ready", energy >= FEINT_COST);
       if (dial && (snap.phase === "pick" || snap.phase === "over" || session.auto)) closeDial();
@@ -338,15 +373,17 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
 
     // ---- Dial del trazo y anillo de guardia: tocar a tiempo ----------------------------
 
-    /** @type {null | {move: number, start: number, period: number, zones: number[], target: number, raf: number, el: HTMLElement, arm: SVGElement}} */
+    /** @type {null | {move: number, start: number, period: number, zones: number[], target: number, raf: number, el: HTMLElement, arm: SVGElement, epi: SVGElement, hint: HTMLElement, hot: boolean}} */
     let dial = null;
-    /** @type {null | {start: number, el: HTMLElement}} */
+    /** @type {null | {start: number, el: HTMLElement, hint: HTMLElement, timers: number[]}} */
     let guardRing = null;
     const NS = "http://www.w3.org/2000/svg";
     const arcPath = (from, to, r) => {
       const p = (a) => `${(r * Math.sin((a * Math.PI) / 180)).toFixed(2)} ${(-r * Math.cos((a * Math.PI) / 180)).toFixed(2)}`;
       return `M ${p(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${p(to)}`;
     };
+    /** Grados que sigue la aguja tras la primera pasada: da otra vuelta entera (dos pasadas por la marca). */
+    const DIAL_AFTER = 360 + 40;
 
     function openDial(move) {
       if (dial || guardRing || session.auto || !snap || snap.phase !== "fight") return;
@@ -358,27 +395,39 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       const svg = document.createElementNS(NS, "svg");
       svg.setAttribute("viewBox", "-60 -60 120 120");
       svg.setAttribute("class", "bt-dial-svg");
+      // Pista punteada: el recorrido de la aguja.
       svg.innerHTML = `
         <circle class="bt-dial-ring" r="44"/>
         <circle class="bt-dial-inner" r="30"/>
+        <circle class="bt-dial-track" r="37"/>
+        <path class="bt-dial-edge" d="${arcPath(target - gz, target + gz, 44)}"/>
         <path class="bt-dial-good" d="${arcPath(target - gz, target + gz, 44)}"/>
         <path class="bt-dial-perfect" d="${arcPath(target - pz, target + pz, 44)}"/>
         <g class="bt-dial-arm"><line x1="0" y1="0" x2="0" y2="-44"/><circle class="bt-dial-epi" cx="0" cy="-44" r="7"/><g class="bt-dial-epi-arm"><line x1="0" y1="-44" x2="0" y2="-51"/></g></g>
         <circle class="bt-dial-hub" r="4"/>`;
+      const hint = h("p", { class: "bt-dial-hint", text: t("btDialHint") });
       const el = h("div", { class: "bt-dial", style: typeVar(m.type) },
         h("p", { class: "bt-dial-title", text: moveName(m.key, lang) }),
-        svg,
-        h("p", { class: "bt-dial-hint", text: t("btDialHint") }));
+        hint,
+        svg);
       arena.append(el);
-      tapLayer.hidden = false;
-      dial = { move, start: performance.now(), period: cfg.period, zones: cfg.zones, target, raf: 0, el, arm: svg.querySelector(".bt-dial-arm"), epi: svg.querySelector(".bt-dial-epi-arm") };
+      screen.classList.add("is-tapping");
+      moveBtns.forEach((b) => b.classList.remove("is-hinted"));
+      dial = { move, start: performance.now(), period: cfg.period, zones: cfg.zones, target, raf: 0, el, hint, hot: false, arm: svg.querySelector(".bt-dial-arm"), epi: svg.querySelector(".bt-dial-epi-arm") };
       const spin = () => {
         if (!dial) return;
         const elapsed = performance.now() - dial.start;
         const angle = (elapsed / dial.period) * 360;
         dial.arm.setAttribute("transform", `rotate(${angle % 360})`);
         dial.epi.setAttribute("transform", `rotate(${(-angle * 3) % 360} 0 -44)`);
-        if (angle > dial.target + 360 * 0.6 + dial.zones[1]) return releaseDial(0); // se pasó: fallo
+        // La marca se enciende mientras la aguja está dentro.
+        const hot = Math.min(...[0, 360].map((k) => Math.abs(angle - (dial.target + k)))) <= dial.zones[1];
+        if (hot !== dial.hot) {
+          dial.hot = hot;
+          dial.el.classList.toggle("is-hot", hot);
+          dial.hint.textContent = hot ? t("btGuardNow") : t("btDialHint");
+        }
+        if (angle > dial.target + DIAL_AFTER + dial.zones[1]) return releaseDial(0); // se pasó: fallo
         dial.raf = requestAnimationFrame(spin);
       };
       spin();
@@ -393,10 +442,18 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
 
     function releaseDial(quality) {
       if (!dial) return;
-      const { move } = dial;
-      closeDial();
+      const { move, el } = dial;
+      // La aguja se queda quieta un momento enseñando cómo ha ido.
+      cancelAnimationFrame(dial.raf);
+      el.classList.remove("is-hot");
+      el.classList.add("is-done", `q${quality}`);
+      dial.hint.textContent = [t("btTouchMiss"), t("btTouchGood"), t("btTouchPerfect")][quality];
+      dial = null;
+      setTimeout(() => el.remove(), 420);
+      if (!guardRing) screen.classList.remove("is-tapping");
       session.input({ type: "charged", move, quality });
       floatText(me, [t("btTouchMiss"), t("btTouchGood"), t("btTouchPerfect")][quality], `bt-float--touch q${quality}`);
+      render();
     }
 
     function closeDial() {
@@ -404,37 +461,56 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       cancelAnimationFrame(dial.raf);
       dial.el.remove();
       dial = null;
-      if (!guardRing) tapLayer.hidden = true;
+      if (!guardRing) screen.classList.remove("is-tapping");
       render();
     }
 
     function openGuard() {
       closeDial(); // su trazo llega antes: a defenderse
+      const hint = h("span", { class: "bt-guard-hint", text: t("btGuardHint") });
       const ring = h("div", { class: "bt-guard-ring", style: `--dur: ${GUARD_MS}ms` },
         h("span", { class: "bt-guard-target" }),
         h("span", { class: "bt-guard-closing" }),
-        h("span", { class: "bt-guard-hint", text: t("btGuardHint") }));
+        hint);
       spots[me].append(ring);
-      tapLayer.hidden = false;
-      guardRing = { start: performance.now(), el: ring };
-      // Sin tocar: no se bloquea (y no se gasta guardia).
-      guardRing.timer = setTimeout(() => closeGuard(), GUARD_MS + GUARD_ZONES[1] + 80);
+      screen.classList.add("is-tapping");
+      const [perfect, good] = GUARD_ZONES;
+      // El anillo cambia de color en la ventana buena (amarillo) y en la perfecta (brilla).
+      const at = (ms, fn) => setTimeout(fn, Math.max(0, ms));
+      const timers = [
+        at(GUARD_MS - good, () => {
+          ring.classList.add("is-good");
+          hint.textContent = t("btGuardNow");
+        }),
+        at(GUARD_MS - perfect, () => ring.classList.add("is-perfect")),
+        at(GUARD_MS + perfect, () => ring.classList.remove("is-perfect")),
+        at(GUARD_MS + good, () => ring.classList.replace("is-good", "is-late")),
+        // Sin tocar: no se bloquea (y no se gasta guardia).
+        at(GUARD_MS + good + 80, () => closeGuard()),
+      ];
+      guardRing = { start: performance.now(), el: ring, hint, timers };
+      if (tips && tipped.guard < 2) {
+        tipped.guard += 1;
+        say(t("btTipGuard"));
+      }
     }
 
     function tapGuard() {
-      const off = Math.abs(performance.now() - guardRing.start - GUARD_MS);
+      const delta = performance.now() - guardRing.start - GUARD_MS;
+      const off = Math.abs(delta);
       const quality = off <= GUARD_ZONES[0] ? 2 : off <= GUARD_ZONES[1] ? 1 : 0;
       session.input({ type: "guard", quality });
-      floatText(me, [t("btGuardMiss"), t("btGuardGood"), t("btGuardPerfect")][quality], `bt-float--touch q${quality}`);
+      const miss = delta < 0 ? t("btGuardMiss") : t("btGuardLate");
+      floatText(me, [miss, t("btGuardGood"), t("btGuardPerfect")][quality], `bt-float--touch q${quality}`);
       closeGuard();
     }
 
     function closeGuard() {
       if (!guardRing) return;
-      clearTimeout(guardRing.timer);
+      guardRing.timers.forEach(clearTimeout);
       guardRing.el.remove();
       guardRing = null;
-      if (!dial) tapLayer.hidden = true;
+      if (!dial) screen.classList.remove("is-tapping");
     }
 
     /** Un toque (pantalla, Espacio): para el anillo de guardia o el dial. */
@@ -442,10 +518,23 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       if (guardRing) tapGuard();
       else if (dial) tapDial();
     }
-    tapLayer.addEventListener("pointerdown", (e) => {
+
+    // Con el dial o el anillo a la vista, cualquier toque en la pantalla cuenta
+    // (menos los botones de arriba) y no pulsa lo que haya debajo.
+    let swallowUntil = 0;
+    screen.addEventListener("pointerdown", (e) => {
+      if (!(dial || guardRing) || (e.target instanceof Element && e.target.closest(".bt-top"))) return;
       e.preventDefault();
+      e.stopPropagation();
+      swallowUntil = performance.now() + 700;
       tap();
-    });
+    }, { capture: true });
+    screen.addEventListener("click", (e) => {
+      if (performance.now() < swallowUntil && !(e.target instanceof Element && e.target.closest(".bt-top"))) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, { capture: true });
 
     function showStatus(text, { cancel = false } = {}) {
       overlayKind = "status";
@@ -544,9 +633,9 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       replayAnimation(ticker, "is-new");
     }
 
-    function showBanner(text, type, big = false) {
+    function showBanner(text, type, big = false, top = false) {
       banner.textContent = text;
-      banner.className = `bt-banner${big ? " is-big" : ""}`;
+      banner.className = `bt-banner${big ? " is-big" : ""}${top ? " is-top" : ""}`;
       if (type) banner.setAttribute("style", typeVar(type));
       else banner.removeAttribute("style");
       replayAnimation(banner, "is-on");
@@ -577,9 +666,15 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
         case "chargeStart": {
           const f = teams[atkSide][snap.sides[atkSide].active];
           const m = f.charged[e.move];
-          if (atkSide === foe && e.guardable && !session.auto && !ended) openGuard();
-          showBanner(t("btUses", { name: nameOf(atkSide, snap.sides[atkSide].active), move: moveName(m.key, lang) }), m.type, true);
+          const guarding = atkSide === foe && e.guardable && !session.auto && !ended;
+          // Si toca defenderse, el cartel va pequeño y arriba: que no tape el anillo.
+          showBanner(t("btUses", { name: nameOf(atkSide, snap.sides[atkSide].active), move: moveName(m.key, lang) }), m.type, !guarding, guarding);
           say(t("btUses", { name: nameOf(atkSide, snap.sides[atkSide].active), move: moveName(m.key, lang) }));
+          if (guarding) openGuard();
+          else if (atkSide === foe && !e.guardable && !session.auto && !ended) {
+            floatText(me, t("btNoGuard"), "bt-float--touch q0");
+            say(t("btNoGuardSay"));
+          }
           replayAnimation(spots[atkSide], "is-charging");
           break;
         }
