@@ -699,6 +699,8 @@ $$;
 revoke execute on function public.my_rating(uuid) from public, anon, authenticated;
 
 -- Aplica los puntos de los combates online acabados que aún no los tienen.
+-- Si los dos dicen haber ganado ('disputed'), cuenta como derrota para los
+-- dos: mentir sobre el resultado nunca sirve para no perder puntos.
 create or replace function public.rate_pending()
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -715,7 +717,7 @@ declare
 begin
   for v_b in
     select * from public.battles
-    where kind = 'online' and status = 'done' and not rated
+    where kind = 'online' and status in ('done', 'disputed') and not rated
     order by finished_at
     for update skip locked
   loop
@@ -733,6 +735,9 @@ begin
     if v_same >= 3 then
       v_d1 := 0;
       v_d2 := 0;
+    elsif v_b.status = 'disputed' then
+      v_d1 := least(0, round(32 * (0 - v_exp)));
+      v_d2 := least(0, round(32 * (0 - (1 - v_exp))));
     else
       v_d1 := round(32 * (v_score - v_exp));
       v_d2 := -v_d1;
@@ -745,10 +750,10 @@ begin
       end if;
     end if;
     update public.league set rating = greatest(0, rating + v_d1), games = games + 1,
-      wins = wins + (v_b.winner = v_b.p1)::int, peak = greatest(peak, rating + v_d1)
+      wins = wins + coalesce((v_b.winner = v_b.p1)::int, 0), peak = greatest(peak, rating + v_d1)
     where user_id = v_b.p1 and season = v_season;
     update public.league set rating = greatest(0, rating + v_d2), games = games + 1,
-      wins = wins + (v_b.winner = v_b.p2)::int, peak = greatest(peak, rating + v_d2)
+      wins = wins + coalesce((v_b.winner = v_b.p2)::int, 0), peak = greatest(peak, rating + v_d2)
     where user_id = v_b.p2 and season = v_season;
     update public.battles set rated = true, delta1 = v_d1, delta2 = v_d2 where id = v_b.id;
   end loop;
@@ -970,7 +975,7 @@ begin
     reported_at = coalesce(reported_at, now()), status = v_b.status,
     finished_at = v_b.finished_at, winner = v_b.winner
   where id = p_battle;
-  if v_b.status = 'done' and v_b.kind = 'online' then
+  if v_b.status in ('done', 'disputed') and v_b.kind = 'online' then
     perform public.rate_pending();
   end if;
   return (select jsonb_build_object('status', b.status, 'rated', b.rated,
@@ -1034,7 +1039,9 @@ returns int language sql stable set search_path = '' as $$
     select row_number() over (
       partition by case when b.p1 = p_user then b.p2 else b.p1 end, b.day order by b.finished_at
     ) as n
-    from public.battles b where b.status = 'done' and b.winner = p_user
+    -- Las victorias contra el equipo de un amigo (kind 'team') las apunta solo el
+    -- que gana, sin comprobar: no cuentan para el ranking.
+    from public.battles b where b.status = 'done' and b.winner = p_user and b.kind <> 'team'
   ) w where w.n <= 3
 $$;
 revoke execute on function public.battle_wins(uuid) from public, anon, authenticated;

@@ -11,27 +11,65 @@
  *   {kind: "start", in: ms}                       cuenta atrás antes del primer turno
  *   {kind: "tick", snap, events}                  cada turno (snapshot() del motor)
  *   {kind: "aborted", reason: "no-show" | "network"}  el combate no llega a empezar
- * y reciben las decisiones del jugador con input({type: "charged", move}...),
+ * y reciben las decisiones del jugador con input({type: "answer", choice, ms}...),
  * siempre de su lado (mySide).
+ *
+ * Online, el anfitrión no le manda al invitado qué dibujo es (con su id se
+ * sabría la respuesta): le manda los términos de Fourier justos para los
+ * círculos que tocan en cada momento. El nombre solo viaja al destaparse.
  */
 
 import { aiInputs } from "../core/battle-ai.js";
-import { TICK_MS, createBattle, snapshot, step } from "../core/battle.js";
+import { TICK_MS, circlesAt, createBattle, snapshot, step } from "../core/battle.js";
+import { SITE } from "./config.js";
+
+/** Términos de Fourier de cada dibujo (data/all/puzzles/<art>.json), con caché. */
+const termsCache = new Map();
+function loadTerms(art) {
+  if (!art || termsCache.has(art)) return;
+  termsCache.set(art, null);
+  fetch(`${SITE.dataDir}/all/puzzles/${art}.json`)
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((p) => termsCache.set(art, p.terms))
+    .catch(() => termsCache.delete(art)); // que se pueda reintentar
+}
+
+/**
+ * Lo que se le manda al invitado: sin el id del dibujo (ni el de la siguiente
+ * ronda) hasta que se destapa; en su lugar, los términos de los círculos que
+ * ya se ven.
+ */
+function forGuest(state, snap, events) {
+  loadTerms(state.round.next?.art);
+  const round = { ...snap.round, art: "", next: "" };
+  if (snap.phase === "guess") {
+    loadTerms(state.round.art);
+    const terms = termsCache.get(state.round.art);
+    if (terms) round.terms = terms.slice(0, circlesAt(snap.round.at * TICK_MS) + 1);
+  }
+  const clean = events.map((e) => {
+    if (e.type === "guess") return { ...e, art: "" };
+    if (e.type === "ready") return { ...e, next: "" };
+    return e;
+  });
+  return { snap: { ...snap, round }, events: clean };
+}
 
 const COUNTDOWN_MS = 3200;
 /** Online: sin noticias del rival durante esto, se da por ido. */
 const PEER_TIMEOUT_MS = 12000;
 /** Online: si el rival no aparece en este tiempo, no hay combate. */
 const NO_SHOW_MS = 30000;
-const VALID = new Set(["charged", "guard", "switch", "forfeit"]);
+const VALID = new Set(["answer", "super", "switch", "forfeit"]);
 
 /** Solo lo que el motor entiende, con números donde tocan. */
 function cleanInput(raw, side) {
   if (!raw || !VALID.has(raw.type)) return null;
   const input = { side, type: raw.type };
-  const quality = Math.max(0, Math.min(2, Number(raw.quality) | 0));
-  if (raw.type === "charged") Object.assign(input, { move: Number(raw.move) === 1 ? 1 : 0, quality, feint: Boolean(raw.feint) });
-  if (raw.type === "guard") input.quality = quality;
+  if (raw.type === "answer") {
+    input.choice = Math.max(0, Math.min(3, Number(raw.choice) | 0));
+    input.ms = Math.max(0, Math.min(30000, Math.round(Number(raw.ms) || 0)));
+  }
   if (raw.type === "switch") input.index = Math.max(0, Math.min(5, Number(raw.index) || 0));
   return input;
 }
@@ -64,11 +102,11 @@ class Session {
 /** Motor que corre en este navegador (contra la máquina o como anfitrión). */
 class EngineSession extends Session {
   /**
-   * @param {{teams: any[][], seed: number, mySide?: 0 | 1}} o
+   * @param {{teams: any[][], seed: number, pool?: any[], mySide?: 0 | 1}} o
    */
-  constructor({ teams, seed, mySide = 0 }) {
+  constructor({ teams, seed, pool, mySide = 0 }) {
     super(mySide);
-    this.state = createBattle({ teams, seed });
+    this.state = createBattle({ teams, seed, pool });
     this.queue = [];
     this.timer = 0;
     this.startedAt = 0;
@@ -147,9 +185,9 @@ class EngineSession extends Session {
 
 /** Contra la máquina. Se para si la pestaña se oculta (no se pierde por despistarse). */
 export class LocalSession extends EngineSession {
-  /** @param {{teams: any[][], seed: number, level?: "easy" | "normal" | "hard"}} o */
-  constructor({ teams, seed, level = "normal" }) {
-    super({ teams, seed, mySide: 0 });
+  /** @param {{teams: any[][], seed: number, pool?: any[], level?: "easy" | "normal" | "hard"}} o */
+  constructor({ teams, seed, pool, level = "normal" }) {
+    super({ teams, seed, pool, mySide: 0 });
     this.level = level;
     this.onVisibility = () => this.pause(document.visibilityState === "hidden");
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -172,10 +210,10 @@ export class LocalSession extends EngineSession {
 /** Online, anfitrión (p1, lado 0). */
 export class HostSession extends EngineSession {
   /**
-   * @param {{teams: any[][], seed: number, battleId: string, openChannel: typeof import("./battle-api.js").openChannel}} o
+   * @param {{teams: any[][], seed: number, pool?: any[], battleId: string, openChannel: typeof import("./battle-api.js").openChannel}} o
    */
-  constructor({ teams, seed, battleId, openChannel }) {
-    super({ teams, seed, mySide: 0 });
+  constructor({ teams, seed, pool, battleId, openChannel }) {
+    super({ teams, seed, pool, mySide: 0 });
     this.battleId = battleId;
     this.openChannel = openChannel;
     this.remote = [];
@@ -216,7 +254,7 @@ export class HostSession extends EngineSession {
         this.channel?.send("start", { in: COUNTDOWN_MS });
         this.begin(COUNTDOWN_MS);
         // Que vea la arena (sus Pokémon y los míos) durante la cuenta atrás.
-        this.channel?.send("tick", { snap: snapshot(this.state), events: [] });
+        this.channel?.send("tick", forGuest(this.state, snapshot(this.state), []));
       } else {
         this.channel?.send("start", { in: 0 });
       }
@@ -234,7 +272,7 @@ export class HostSession extends EngineSession {
   }
 
   afterTick(snap, events) {
-    this.channel?.send("tick", { snap, events });
+    this.channel?.send("tick", forGuest(this.state, snap, events));
   }
 
   stop() {

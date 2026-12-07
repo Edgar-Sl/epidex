@@ -17,6 +17,7 @@ import * as cloud from "../app/cloud.js";
 import { friendsOverview } from "../app/friends-api.js";
 import { TEAM_SIZE, moveName, typeName } from "../core/battle-data.js";
 import { BOT_AVATAR, BOT_MAX_LEVEL, availableIds, botTeam, cleanTeam, cpuTeam, defaultTeam, fightersOf, teamCp } from "../core/battle-team.js";
+import { duelPool } from "../core/battle.js";
 import { TIERS, tierOf } from "../core/league.js";
 import { avatarEl } from "./account-view.js";
 import { createBattleView } from "./battle-view.js";
@@ -156,6 +157,9 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   }
 
   const myFighters = () => fightersOf(team, data.index, data.cup);
+  /** Siluetas del Duelo: todos los Pokémon con dibujo. */
+  let poolCache = null;
+  const pool = () => (poolCache ??= duelPool(data.index).filter((p) => !data.upcoming?.has(p.art)));
 
   // ---- Cabecera y pestañas ------------------------------------------------------------
 
@@ -208,7 +212,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   function howTo() {
     return h("details", { class: "bh-howto" },
       h("summary", { text: t("btHowTo") }),
-      h("ul", {}, ...["Pulse", "Trace", "Guard", "Feint", "Switch", "Fair"].map((k) => h("li", {}, h("strong", { text: t(`btHow${k}Title`) }), " ", t(`btHow${k}`)))));
+      h("ul", {}, ...["Guess", "Speed", "Combo", "Super", "Switch", "Fair"].map((k) => h("li", {}, h("strong", { text: t(`btHow${k}Title`) }), " ", t(`btHow${k}`)))));
   }
 
   /** Copa del día: el Pokémon de ayer inspira a los de su tipo. */
@@ -348,7 +352,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     const mine = myFighters();
     const theirs = fightersOf(botIds(), data.index, data.cup);
     const level = botLevel();
-    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), level: level <= 2 ? "easy" : level <= 4 ? "normal" : "hard" });
+    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), pool: pool(), level: level <= 2 ? "easy" : level <= 4 ? "normal" : "hard" });
     return run({
       session,
       teams: [mine, theirs],
@@ -710,7 +714,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     const avg = teamCp(mine) / mine.length;
     const ids = cpuTeam(data.index, avg * { easy: 0.85, normal: 1, hard: 1.1 }[level], randomSeed());
     const theirs = fightersOf(ids, data.index, data.cup);
-    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), level });
+    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), pool: pool(), level });
     return run({
       session,
       teams: [mine, theirs],
@@ -724,7 +728,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     if (needTeam()) return;
     const mine = myFighters();
     const theirs = fightersOf(friend.team, data.index, data.cup);
-    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), level: "hard" });
+    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), pool: pool(), level: "hard" });
     return run({
       session,
       teams: [mine, theirs],
@@ -751,7 +755,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
       return;
     }
     const session = host
-      ? new HostSession({ teams, seed: info.seed, battleId: info.id, openChannel: api.openChannel })
+      ? new HostSession({ teams, seed: info.seed, pool: pool(), battleId: info.id, openChannel: api.openChannel })
       : new GuestSession({ battleId: info.id, openChannel: api.openChannel });
     let reported = false;
     return run({
@@ -769,7 +773,9 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
         api.reportBattle(info.id, result).then(
           (r) => {
             if (info.kind !== "online") return;
-            if (typeof r?.delta === "number") {
+            if (r?.status === "disputed") {
+              toast(t("btLeagueDisputed", { n: Math.abs(r.delta ?? 0), total: r.rating }), { tone: "error", duration: 6000 });
+            } else if (typeof r?.delta === "number") {
               toast(t(r.delta >= 0 ? "btLeagueUp" : "btLeagueDown", { n: Math.abs(r.delta), total: r.rating }), { tone: r.delta >= 0 ? "success" : "info", duration: 4000 });
             } else toast(t("btLeaguePending"), { duration: 3200 });
             myLeague = null;

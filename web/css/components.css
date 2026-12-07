@@ -114,6 +114,27 @@
   }
 }
 
+/* Móviles: dentro de un modo aparece también el botón de estadísticas (cinco
+   botones redondos), así que la cabecera se compacta para no salirse. */
+@media (max-width: 660px) {
+  .device-top { gap: 8px; }
+  .device-top .lens { width: 46px; height: 46px; }
+  .device-top .lens-glass { width: 30px; height: 30px; }
+  .logo { min-width: 0; font-size: 1.2rem; }
+  .top-actions { gap: 4px; }
+  .top-actions .round-btn,
+  .top-actions .lang-switch { width: 34px; height: 34px; }
+}
+
+@media (max-width: 390px) {
+  .device-top { gap: 6px; }
+  .device-top .lens { width: 42px; height: 42px; }
+  .device-top .lens-glass { width: 27px; height: 27px; }
+  .logo { font-size: 1.1rem; }
+  .top-actions .round-btn,
+  .top-actions .lang-switch { width: 32px; height: 32px; }
+}
+
 /* Móviles muy estrechos (320-360px): todo más compacto para que la cabecera no se salga. */
 @media (max-width: 360px) {
   .device {
@@ -151,6 +172,16 @@
   .screen-bezel .screen {
     width: min(100%, max(180px, 100dvh - 400px));
   }
+}
+
+@media (max-width: 340px) {
+  .device-top { gap: 5px; }
+  .device-top .lens { width: 36px; height: 36px; }
+  .device-top .lens-glass { width: 23px; height: 23px; }
+  .device-top .logo { font-size: 1rem; }
+  .top-actions { gap: 3px; }
+  .top-actions .round-btn,
+  .top-actions .lang-switch { width: 30px; height: 30px; font-size: 0.75rem; }
 }
 
 .round-btn {

@@ -40,6 +40,8 @@ export function loadBattleData() {
       index,
       names: new Map(answers.answers.map((a) => [a.id, a.name])),
       cup: today ? dailyCup(schedule, today, index) : null,
+      /** Dibujos del diario de hoy y de la próxima semana: no salen en el Duelo (no destripar). */
+      upcoming: new Set(today ? schedule.days.filter((d) => d.date >= today).slice(0, 8).map((d) => d.puzzle) : []),
     };
   });
   dataPromise.catch(() => {

@@ -110,7 +110,7 @@ una tuya. Al acabar una partida sin cuenta, una invitación a crearla (como much
 Cómo se monta: [`supabase/README.md`](supabase/README.md). Sin configurar, el juego funciona igual
 que siempre.
 
-### Combate: el Duelo de epiciclos
+### Combate: el Duelo de siluetas
 
 El botón **Combate** del menú (y «Combatir» en la ficha de cada amigo y al acabar una partida)
 abre el centro de combate, con tres pestañas:
@@ -126,27 +126,41 @@ abre el centro de combate, con tres pestañas:
 - **Ranking**: **Liga** (puntos y rango de la temporada) y **Capturados**, entre tus amigos o
   de todos, con podio. Aquí eliges tu **@usuario** (único). Se puede salir del ranking de todos.
 
-Es un sistema propio, semiautomático y con habilidad:
+Es un sistema propio que entrena lo mismo que el juego diario: reconocer un Pokémon por su dibujo
+de epiciclos.
 
-- **Pulso**: el ataque básico sale solo y da energía.
-- **Trazo** (teclas 1 y 2): con energía, gira un dial con forma de epiciclo y tocas cuando la
-  aguja pasa por la marca. Fallo ×0,6, bien ×1, perfecto ×1,3. El trazo fuerte gira más
-  rápido y tiene la marca más pequeña.
-- **Guardia** (Espacio): cuando el rival traza, un anillo se cierra sobre tu Pokémon. Si tocas
-  justo al cerrarse, bloqueas: perfecto no recibe daño y gana energía; bien, recibe el 40 %.
-  Cada intento gasta guardia (una barra que se recarga sola).
-- **Finta** (F): amaga un trazo por 20 de energía. No hace daño, pero el rival no lo distingue:
-  si intenta bloquearlo, pierde guardia y recuperas la energía.
-- **Cambio** (3 y 4): cuando quieras, y luego 12 s de espera. Si uno se debilita, eliges.
-- Cuentan la **tabla de tipos** (×1,5 eficaz, ×0,67 poco eficaz, ×0,4 si apenas afecta), la
-  afinidad de tipo (×1,2), un pequeño azar en el daño (±8 %) y los críticos (1 de cada 16, ×1,5).
-- **Potencia igualada**: las estadísticas base se comprimen hacia un mismo total conservando su
-  forma (un tanque sigue siendo un tanque). Con la misma habilidad, un equipo de legendarios
-  gana unos 2 de cada 3 combates a uno normal; jugando peor, pierde 4 de cada 5.
+- **Silueta** (cada ronda, hasta 9,8 s): a los dos os sale a la vez el dibujo de un Pokémon al
+  azar, que gana círculos cada 1,4 s (4, 6, 9, 13, 18, 26 y 40), y cuatro nombres (uno del
+  mismo tipo, para que no sea regalado). Se contesta una vez (con el dedo, 1-4 o A-D).
+- **Rápido = fuerte**: acertar hace que tu Pokémon ataque al momento con su primer ataque
+  cargado; la potencia baja con el tiempo (de 85 a 30, lo enseña la barra). El primero en
+  acertar pega un 15 % más y, si el rival ha fallado, es un contraataque (×1,3). Fallar no
+  ataca. Se ve al momento si el rival ha acertado o fallado (no qué ha elegido).
+- **Respuesta**: al acabar la ronda se ve el dibujo entero, el Pokémon y su nombre.
+- **Combo**: los aciertos seguidos suben el daño (+10 % cada uno, hasta +50 %); fallar o no
+  contestar lo rompe.
+- **Súper** (S): se llena acertando y recibiendo daño. Armado, tu siguiente acierto lanza el
+  segundo ataque cargado (también premia la rapidez, algo menos).
+- **Cambio** (Q y W): entre rondas, uno por ronda. Si uno se debilita, eliges.
+- Siguen contando tus Pokémon: la **tabla de tipos** (×1,5 eficaz, ×0,67 poco eficaz, ×0,4 si
+  apenas afecta), la afinidad de tipo (×1,2), un pequeño azar (±8 %) y críticos (1 de cada 10,
+  ×1,5).
+- **Potencia igualada**: las estadísticas base se comprimen hacia un mismo total y el ataque
+  frente a la defensa pesa poco (`STAT_WEIGHT`). Simulado: sabiendo lo mismo, un equipo de
+  legendarios gana unos 3 de cada 4 a uno normal; sabiendo menos, pierde 3 o 4 de cada 4.
+- **Sin destripes**: no salen los Pokémon del diario de hoy ni de la próxima semana.
+- **Contra trampas, online**: el anfitrión no le manda al invitado qué dibujo es (con su id se
+  sabría la respuesta), sino solo los círculos que ya se ven en cada momento; el nombre viaja
+  al destaparse. El tiempo de cada respuesta lo mide la pantalla de cada uno (sin la red de por
+  medio) y el motor no acepta más de 1 s de adelanto sobre lo que él ha visto llegar.
+- Si los dos jugadores dicen resultados distintos, el combate cuenta como **derrota para los
+  dos** en la liga: mentir nunca evita perder puntos. Las victorias contra el equipo de un amigo
+  sin conectar no cuentan para el ranking (no hay rival que las confirme).
 - **Copa del día**: el Pokémon de ayer del modo nacional (ya resuelto, no destripa el de hoy)
   inspira a los de su tipo: pegan un 10 % más ese día (él mismo, un 20 %).
 
-Gana quien debilita a los tres del rival; si pasan 3 minutos, quien tenga más en pie.
+Gana quien debilita a los tres del rival; si pasan 4 minutos, quien tenga más en pie. Un
+combate dura unos 10-12 dibujos (1,5 minutos).
 
 **Liga**: los combates online dan o quitan puntos (tipo Elo, empezando en 1000) en temporadas
 mensuales, con rangos Bronce, Plata (1100), Oro (1250), Platino (1400), Diamante (1550) y
@@ -156,7 +170,7 @@ crece cuanto más se espera). Los retos entre amigos son amistosos: no dan punto
 
 | Pieza | Dónde |
 |---|---|
-| Motor (turnos de 0,5 s, trazos, guardia, finta, cambios; con semilla, reproducible) | [`web/js/core/battle.js`](web/js/core/battle.js) |
+| Motor (turnos de 0,25 s, siluetas, opciones, daño por rapidez, combo, Súper, cambios; con semilla, reproducible) | [`web/js/core/battle.js`](web/js/core/battle.js) |
 | Tabla de tipos, ataques y estadísticas | [`web/js/core/battle-data.js`](web/js/core/battle-data.js) |
 | La máquina (rival y modo Auto) | [`web/js/core/battle-ai.js`](web/js/core/battle-ai.js) |
 | Equipos, EpiBot | [`web/js/core/battle-team.js`](web/js/core/battle-team.js) |

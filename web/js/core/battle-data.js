@@ -2,9 +2,9 @@
  * Datos de combate (puros, sin DOM): tabla de tipos, movimientos y cómo se
  * calculan las estadísticas de cada Pokémon.
  *
- * El "Duelo de epiciclos" de Epidex:
- *  - Cada Pokémon tiene un pulso (sale solo y da energía) y dos trazos (cuestan
- *    energía y los lanzas tú, con un toque a tiempo: ver battle.js).
+ * El "Duelo de siluetas" de Epidex (ver battle.js):
+ *  - Al acertar una silueta, tu Pokémon ataca con su primer ataque cargado;
+ *    el segundo es su Súper. El tipo del ataque cuenta contra el del rival.
  *  - Potencia igualada: las estadísticas base se comprimen hacia un mismo total
  *    (POWER_CURVE) conservando su forma. Un legendario es algo más fuerte, pero
  *    deciden los tipos, el equipo y la habilidad, no tener "el mejor".
@@ -175,7 +175,7 @@ export function battleStats(base) {
  * @property {number} atk
  * @property {number} def
  * @property {number} hp      PS máximos
- * @property {number} speed   Desempata los trazos a la vez
+ * @property {number} speed   Desempata dos Súper a la vez
  * @property {number} cp      Potencia (para mostrar y para equilibrar equipos)
  * @property {Move} fast
  * @property {Move[]} charged [barato, devastador]

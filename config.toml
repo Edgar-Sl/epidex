@@ -68,4 +68,4 @@ email = "epidex.dev@gmail.com"        # correo de contacto (retiradas de conteni
 nif = ""            # opcional para un particular; obligatorio si hay actividad económica declarada
 address = ""        # opcional
 ads = false         # true si hay anuncios de otro proveedor (con [site] adsense ya se activa solo)
-updated = "2026-12-01"
+updated = "2026-12-07"

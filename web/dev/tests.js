@@ -5,7 +5,7 @@
 
 import { AnswerIndex } from "../js/core/answer-index.js";
 import { IMMUNE, SUPER, WEAK, battleStats, effectiveness, makeFighter, movesFor } from "../js/core/battle-data.js";
-import { CHARGE_ANIM, FEINT_COST, GUARD_COST, GUARD_MAX, GUARD_WINDOW, TRACE_MULT, canCharge, createBattle, damage, snapshot, stateFromSnap, step } from "../js/core/battle.js";
+import { CIRCLES, COMBO_CAP, GUESS_MS, GUESS_TICKS, GRACE_TICKS, OPTIONS, READY_TICKS, REVEAL_TICKS, STAGE_MS, SUPER_MAX, canSuper, canSwitch, circlesAt, comboMult, createBattle, damage, duelPool, guessPower, snapshot, stateFromSnap, step } from "../js/core/battle.js";
 import { cupLevel, dailyCup, tierOf } from "../js/core/league.js";
 import { aiInputs } from "../js/core/battle-ai.js";
 import { availableIds, botTeam, cleanTeam, cpuTeam, fightersOf } from "../js/core/battle-team.js";
@@ -596,88 +596,176 @@ test("combate: daño con afinidad, eficacia y crítico", () => {
   assert(damage(pika, pika.fast, fighter("050")).dmg < normal, "eléctrico apenas afecta a tierra");
 });
 
-/** Combate parado con el lado 0 a punto de lanzar su trazo fuerte. */
-function readyBattle(seed = 7) {
-  const st = createBattle({ teams: [[fighter("150")], [fighter("143")]], seed });
-  st.sides[0].team[0].energy = 100;
-  return st;
+/** Avanza hasta que salga la silueta. */
+function toGuess(st) {
+  let n = 0;
+  while (st.phase !== "guess" && n++ < 200) step(st);
+  assertEqual(st.phase, "guess");
+  return st.round;
+}
+const POOL = duelPool(battleMap);
+const wrongOf = (r) => (r.answer + 1) % r.options.length;
+/** Contesta el lado `side` a los `ms` (avanzando el reloj del motor hasta ahí). */
+function answerAt(st, side, choice, ms) {
+  st.tick = st.round.start + Math.ceil(ms / 250);
+  return step(st, [{ side, type: "answer", choice, ms }]);
 }
 
-test("combate: el toque del trazo cambia el daño", () => {
-  const hitWith = (quality) => {
-    const st = readyBattle(3);
-    st.sides[1].guard = 0; // sin guardia: golpea tras el aviso
-    step(st, [{ side: 0, type: "charged", move: 1, quality }]);
-    let hit = null;
-    for (let i = 0; i < GUARD_WINDOW + 1 && !hit; i++) hit = step(st).find((e) => e.type === "charged");
-    return hit.dmg;
+test("combate: siluetas con cuatro opciones, la buena entre ellas y sin repetir", () => {
+  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 3, pool: POOL });
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    const r = toGuess(st);
+    assertEqual(r.options.length, OPTIONS);
+    assertEqual(new Set(r.options).size, OPTIONS);
+    assertEqual(r.options[r.answer], r.id);
+    assertEqual(POOL.find((p) => p.id === r.id).art, r.art);
+    seen.push(r.id);
+    step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 0 }, { side: 1, type: "answer", choice: r.answer, ms: 0 }]);
+    for (let n = 0; st.phase !== "ready" && n < 50; n++) step(st);
+    st.sides.forEach((s) => s.team.forEach((m) => (m.hp = 999))); // que nadie caiga
+  }
+  assertEqual(new Set(seen).size, 4, "no repite");
+  assert(CIRCLES.every((c, i) => i === 0 || c > CIRCLES[i - 1]), "cada tramo, más círculos");
+  assertEqual(circlesAt(0), CIRCLES[0]);
+  assertEqual(circlesAt(STAGE_MS * 2 + 10), CIRCLES[2]);
+  assertEqual(circlesAt(GUESS_MS * 3), CIRCLES.at(-1));
+});
+
+test("combate: la respuesta no viaja hasta que se destapa", () => {
+  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 4, pool: POOL });
+  toGuess(st);
+  const snap = snapshot(st);
+  assertEqual(snap.round.options.length, OPTIONS);
+  assert(!("answer" in snap.round) && !("id" in snap.round), "ni la buena ni el Pokémon");
+  const r = st.round;
+  let ev = step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 500 }, { side: 1, type: "answer", choice: wrongOf(r), ms: 500 }]);
+  const ans = ev.filter((e) => e.type === "answer");
+  assert(ans.every((e) => !("choice" in e)), "el evento no dice qué ha elegido");
+  for (let n = 0; n < 5 && !ev.some((e) => e.type === "reveal"); n++) ev = step(st);
+  const rev = ev.find((e) => e.type === "reveal");
+  assert(rev && rev.id === r.options[rev.answer], "al destapar, sí");
+});
+
+test("combate: cuanto antes aciertes, más daño; fallar no ataca", () => {
+  const hitAt = (ms, foeWrong = false) => {
+    const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 5, pool: POOL });
+    const r = toGuess(st);
+    if (foeWrong) step(st, [{ side: 1, type: "answer", choice: wrongOf(r), ms: 100 }]);
+    return answerAt(st, 0, r.answer, ms).find((e) => e.type === "hit");
   };
-  const [miss, good, perfect] = [0, 1, 2].map(hitWith);
-  assert(miss < good && good < perfect, `fallo < bien < perfecto (${miss}, ${good}, ${perfect})`);
-  assert(Math.abs(perfect / good - TRACE_MULT[2]) < 0.05, "perfecto ≈ ×1,3");
+  const fast = hitAt(800);
+  const slow = hitAt(GUESS_MS - 500);
+  assert(fast.dmg > slow.dmg * 1.6, `rápido pega más (${fast.dmg} > ${slow.dmg})`);
+  assert(fast.first && !fast.counter, "el primero");
+  const counter = hitAt(800, true);
+  assert(counter.counter && counter.dmg > fast.dmg, "contraataque si el rival ha fallado");
+  assert(guessPower(0) > guessPower(GUESS_MS / 2) && guessPower(GUESS_MS) > 0, "la potencia baja pero no llega a 0");
+
+  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 5, pool: POOL });
+  const r = toGuess(st);
+  st.sides[0].combo = 3;
+  const hp = st.sides[1].team[0].hp;
+  const ev = step(st, [{ side: 0, type: "answer", choice: wrongOf(r), ms: 500 }]);
+  assert(!ev.some((e) => e.type === "hit") && st.sides[1].team[0].hp === hp, "fallo: sin ataque");
+  assertEqual(st.sides[0].combo, 0);
+  step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 600 }]);
+  assertEqual(st.sides[1].team[0].hp, hp, "una sola respuesta por ronda");
 });
 
-test("combate: guardia a tiempo (perfecto: sin daño y energía; bien: menos daño)", () => {
-  const st = readyBattle();
-  const events = step(st, [{ side: 0, type: "charged", move: 1, quality: 1 }]);
-  assertEqual(st.phase, "charge");
-  assert(events.some((e) => e.type === "chargeStart" && e.guardable), "se puede bloquear");
-  const energyBefore = st.sides[1].team[0].energy;
-  const hit = step(st, [{ side: 1, type: "guard", quality: 2 }]).find((e) => e.type === "charged");
-  assertEqual([hit.dmg, hit.guard], [0, 2]);
-  assertEqual(st.sides[1].guard, GUARD_MAX - GUARD_COST[2]);
-  assert(st.sides[1].team[0].energy > energyBefore, "el bloqueo perfecto da energía");
-  for (let i = 0; i < CHARGE_ANIM; i++) step(st);
-  assertEqual(st.phase, "fight");
-
-  const half = readyBattle();
-  step(half, [{ side: 0, type: "charged", move: 1, quality: 1 }]);
-  const blocked = step(half, [{ side: 1, type: "guard", quality: 1 }]).find((e) => e.type === "charged");
-  const full = readyBattle();
-  step(full, [{ side: 0, type: "charged", move: 1, quality: 1 }]);
-  let open = null;
-  for (let i = 0; i < GUARD_WINDOW + 1 && !open; i++) open = step(full).find((e) => e.type === "charged");
-  assert(blocked.dmg > 0 && blocked.dmg < open.dmg * 0.6, "bloqueo bien: menos de la mitad");
-  assertEqual(open.guard, null);
-  assertEqual(full.sides[1].guard, GUARD_MAX); // sin tocar no se gasta guardia
+test("combate: el combo sube con los aciertos seguidos y tiene techo", () => {
+  assert(comboMult(2) > comboMult(1), "sube");
+  assert(Math.abs(comboMult(COMBO_CAP * 2) - comboMult(COMBO_CAP)) < 1e-9, "techo");
+  const st = createBattle({ teams: [[fighter("143")], [fighter("143")]], seed: 6, pool: POOL });
+  for (let i = 0; i < 3; i++) {
+    const r = toGuess(st);
+    step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 3000 }]);
+    st.sides[1].team[0].hp = 999;
+    for (let n = 0; st.phase !== "ready" && n < 80; n++) step(st);
+  }
+  assertEqual(st.sides[0].combo, 3);
+  assertEqual(st.sides[1].combo, 0); // no contestar también rompe
 });
 
-test("combate: la finta engaña a quien bloquea", () => {
-  const st = readyBattle();
-  st.sides[0].team[0].energy = 50;
-  step(st, [{ side: 0, type: "charged", move: 1, quality: 1, feint: true }]);
-  assertEqual(st.sides[0].team[0].energy, 50 - FEINT_COST);
-  const hit = step(st, [{ side: 1, type: "guard", quality: 2 }]).find((e) => e.type === "charged");
-  assert(hit.feint && hit.dmg === 0, "no hace daño");
-  assertEqual(st.sides[0].team[0].energy, 50); // recupera la energía
-  assert(st.sides[1].guard < GUARD_MAX - GUARD_COST[2], "pierde guardia extra");
-  assert(!canCharge(st, 0, 1), "en pausa no se lanza otro");
+test("combate: la ronda acaba al contestar los dos o al acabarse el tiempo", () => {
+  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 7, pool: POOL });
+  let r = toGuess(st);
+  step(st, [{ side: 0, type: "answer", choice: wrongOf(r), ms: 0 }, { side: 1, type: "answer", choice: wrongOf(r), ms: 0 }]);
+  assertEqual(st.phase, "reveal");
+  for (let n = 0; n < REVEAL_TICKS; n++) step(st);
+  assertEqual([st.phase, st.round.n], ["ready", 2]);
+  r = toGuess(st);
+  for (let n = 0; n < GUESS_TICKS + GRACE_TICKS; n++) step(st);
+  assertEqual(st.phase, "reveal");
+});
+
+test("combate: el motor acota el tiempo que dice cada jugador", () => {
+  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 8, pool: POOL });
+  const r = toGuess(st);
+  st.tick = r.start + 20; // 5 s según el motor
+  const cheat = step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 0 }]).find((e) => e.type === "answer");
+  assertEqual(cheat.ms, 4250); // como mucho LAG_MS (1 s) antes de lo que ve el motor (5,25 s)
+  const late = step(st, [{ side: 1, type: "answer", choice: r.answer, ms: 99999 }]).find((e) => e.type === "answer");
+  assertEqual(late.ms, 5500); // nunca después de lo que ve el motor (un turno más)
+});
+
+test("combate: el Súper se arma y sale con el siguiente acierto", () => {
+  const st = createBattle({ teams: [[fighter("006")], [fighter("143")]], seed: 9, pool: POOL });
+  assert(!canSuper(st, 0), "vacío no se puede");
+  st.sides[0].super = SUPER_MAX;
+  step(st, [{ side: 0, type: "super" }]);
+  assert(st.sides[0].armed, "armado");
+  const r = toGuess(st);
+  step(st, [{ side: 0, type: "answer", choice: wrongOf(r), ms: 1000 }]);
+  assert(st.sides[0].armed, "un fallo no lo gasta");
+  for (let n = 0; st.phase !== "ready" && n < 80; n++) step(st);
+  toGuess(st);
+  const normal = (() => {
+    const o = createBattle({ teams: [[fighter("006")], [fighter("143")]], seed: 9, pool: POOL });
+    const rr = toGuess(o);
+    const e = answerAt(o, 0, rr.answer, 1000).find((x) => x.type === "hit");
+    return e.crit ? e.dmg / 1.5 : e.dmg;
+  })();
+  const hit = answerAt(st, 0, st.round.answer, 1000).find((e) => e.type === "hit");
+  assert(hit.super && hit.move === 1 && hit.dmg > normal, `más fuerte (${hit.dmg} > ${normal})`);
+  assertEqual([st.sides[0].super, st.sides[0].armed], [0, false]);
+});
+
+test("combate: recibir daño carga el Súper (remontar)", () => {
+  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 10, pool: POOL });
+  const r = toGuess(st);
+  step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 300 }]);
+  assert(st.sides[1].super > 0, "el que recibe también carga");
+  assert(st.sides[0].super > st.sides[1].super, "acertar carga más");
 });
 
 test("combate: KO, elegir el siguiente y fin", () => {
-  const st = createBattle({ teams: [[fighter("150"), fighter("006")], [fighter("050")]], seed: 1 });
+  const st = createBattle({ teams: [[fighter("150"), fighter("006")], [fighter("050")]], seed: 1, pool: POOL });
+  let r = toGuess(st);
   st.sides[0].team[0].hp = 1;
-  st.sides[1].cd = 1;
-  st.sides[0].cd = 99;
-  let events = step(st);
+  let events = step(st, [{ side: 1, type: "answer", choice: r.answer, ms: 500 }]);
+  assertEqual(st.phase, "reveal"); // la ronda acaba al caer
+  for (let n = 0; n < REVEAL_TICKS && st.phase === "reveal"; n++) events = events.concat(step(st));
   assert(events.some((e) => e.type === "faint" && e.side === 0), "Mewtwo cae");
   assertEqual(st.phase, "pick");
-  events = step(st, [{ side: 0, type: "switch", index: 1 }]);
-  assertEqual(st.sides[0].active, 1);
+  step(st, [{ side: 0, type: "switch", index: 1 }]);
+  assertEqual([st.sides[0].active, st.phase], [1, "ready"]);
+  r = toGuess(st);
   st.sides[1].team[0].hp = 1;
-  st.phase = "fight";
-  st.sides[0].cd = 1;
-  for (let i = 0; i < 4 && st.phase !== "over"; i++) step(st);
-  assertEqual(st.winner, 0);
-  assertEqual(st.reason, "ko");
+  step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 500 }]);
+  for (let n = 0; n < REVEAL_TICKS + 1 && st.phase !== "over"; n++) step(st);
+  assertEqual([st.phase, st.winner, st.reason], ["over", 0, "ko"]);
 });
 
-test("combate: cambio voluntario con espera y rendirse", () => {
-  const st = createBattle({ teams: [[fighter("025"), fighter("130")], [fighter("006")]], seed: 1 });
+test("combate: cambio solo al prepararse (uno por ronda) y rendirse", () => {
+  const st = createBattle({ teams: [[fighter("025"), fighter("130"), fighter("006")], [fighter("006")]], seed: 1, pool: POOL });
+  assert(canSwitch(st, 0, 1), "al prepararse, sí");
   step(st, [{ side: 0, type: "switch", index: 1 }]);
   assertEqual(st.sides[0].active, 1);
-  step(st, [{ side: 0, type: "switch", index: 0 }]);
-  assertEqual(st.sides[0].active, 1); // aún no se puede volver a cambiar
+  step(st, [{ side: 0, type: "switch", index: 2 }]);
+  assertEqual(st.sides[0].active, 1); // uno por ronda
+  toGuess(st);
+  assert(!canSwitch(st, 0, 0), "con la silueta, no");
   step(st, [{ side: 1, type: "forfeit" }]);
   assertEqual([st.phase, st.winner, st.reason], ["over", 0, "forfeit"]);
   assertEqual(step(st), []);
@@ -686,11 +774,11 @@ test("combate: cambio voluntario con espera y rendirse", () => {
 test("combate: misma semilla y mismos inputs, mismo combate (y siempre acaba)", () => {
   const teams = [[fighter("025"), fighter("006"), fighter("130")], [fighter("150"), fighter("143"), fighter("050")]];
   const play = () => {
-    const st = createBattle({ teams, seed: 99 });
+    const st = createBattle({ teams, seed: 99, pool: POOL });
     let r = 1;
     const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
     let n = 0;
-    while (st.phase !== "over" && n++ < 3000) step(st, [...aiInputs(st, 0, "hard", rand), ...aiInputs(st, 1, "normal", rand)]);
+    while (st.phase !== "over" && n++ < 5000) step(st, [...aiInputs(st, 0, "hard", rand), ...aiInputs(st, 1, "normal", rand)]);
     return st;
   };
   const a = play();
@@ -701,11 +789,16 @@ test("combate: misma semilla y mismos inputs, mismo combate (y siempre acaba)", 
 
 test("combate: el snapshot basta para que la máquina decida (invitado online)", () => {
   const teams = [[fighter("025")], [fighter("130")]];
-  const st = createBattle({ teams, seed: 5 });
-  st.sides[1].team[0].energy = 100;
-  const copy = stateFromSnap(snapshot(st), teams);
-  const inputs = aiInputs(copy, 1, "hard", () => 0.5);
-  assert(inputs.some((i) => i.type === "charged"), "lanza el trazo");
+  const st = createBattle({ teams, seed: 5, pool: POOL });
+  const r = toGuess(st);
+  st.tick += 20;
+  const copy = stateFromSnap(snapshot(st), teams, r.answer);
+  const inputs = aiInputs(copy, 1, "hard", () => 0.01);
+  const ans = inputs.find((i) => i.type === "answer");
+  assert(ans && ans.choice === r.answer, "contesta la buena");
+  st.sides[1].super = SUPER_MAX;
+  const armed = aiInputs(stateFromSnap(snapshot(st), teams), 1, "hard", () => 0.01);
+  assert(armed.some((i) => i.type === "super"), "arma el Súper");
 });
 
 test("combate: equipos", () => {

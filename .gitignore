@@ -19,3 +19,6 @@ Thumbs.db
 
 # Calendario secreto para Supabase (python -m pipeline.supabase seed)
 supabase/daily_answers.sql
+
+# Notas privadas (no se suben)
+GUIA-ADSENSE.md

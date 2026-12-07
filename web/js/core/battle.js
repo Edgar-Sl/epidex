@@ -1,72 +1,84 @@
 /**
- * Motor del "Duelo de epiciclos" (puro, sin DOM ni red).
+ * Motor del "Duelo de siluetas" (puro, sin DOM ni red).
  *
- * El tiempo avanza en turnos de 0,5 s (step()). En cada turno:
- *  - Los pulsos salen solos: cada uno dura sus turnos, hace daño y da energía.
- *  - Con energía suficiente lanzas un trazo. La interfaz enseña un epiciclo
- *    girando y tocas cuando la aguja pasa por la marca: la calidad del toque
- *    (0 fallo, 1 bien, 2 perfecto) multiplica el daño (TRACE_MULT).
- *  - Guardia: cuando el rival lanza un trazo, un anillo se
- *    cierra sobre tu Pokémon; si tocas a tiempo, bloqueas. Bloqueo perfecto: no
- *    hay daño y ganas energía; bien: daño reducido; fallo: daño entero. Cada
- *    intento gasta guardia (barra de 0 a 100 que se recarga sola).
- *  - Finta: amagas un trazo (cuesta FEINT_COST). No hace daño, pero el rival no
- *    lo distingue: si bloquea, pierde guardia extra y recuperas la energía.
- *  - Se puede cambiar de Pokémon cuando quieras (luego hay que esperar
- *    SWITCH_COOLDOWN). Si uno se debilita, se elige el siguiente.
- *  - Algo de azar: daño ±8 % y golpe crítico (1 de cada 16, ×1,5).
+ * El combate va por rondas. Cada ronda:
+ *  1. Preparados (READY_TICKS): se puede cambiar de Pokémon y armar el Súper.
+ *  2. Silueta (hasta GUESS_MS): a los dos os sale a la vez el dibujo de
+ *     epiciclos de un Pokémon al azar, que gana círculos cada STAGE_MS (como
+ *     en el juego diario), y cuatro nombres. Cada uno contesta una vez:
+ *     - Acierto: tu Pokémon ataca al momento. Cuanto antes, más fuerte; el
+ *       primero en acertar pega un poco más y, si el rival ha fallado, más aún
+ *       (contraataque). Los aciertos seguidos suben el combo.
+ *     - Fallo: no atacas y rompes el combo.
+ *     La ronda acaba cuando los dos han contestado o se acaba el tiempo.
+ *  3. Respuesta (REVEAL_TICKS): se ve el dibujo entero y quién era.
+ *  - Tus Pokémon cuentan: el tipo de su ataque contra los del rival, sus
+ *    estadísticas (poco, para que gane quien sabe) y cambiar entre rondas.
+ *  - Súper: se llena acertando y recibiendo daño. Armado, tu siguiente acierto
+ *    lanza tu ataque más fuerte.
  *  - Gana quien debilita a los tres del rival. Si se acaba el tiempo, quien
  *    tenga más Pokémon en pie (y, si empatan, más PS en porcentaje).
  *
  * Las decisiones entran como "inputs" en step(): el mismo motor sirve contra
  * la máquina (battle-ai.js) y online (el anfitrión ejecuta el motor y el
  * invitado le manda sus inputs). Misma semilla y mismos inputs: mismo combate.
+ * El tiempo de respuesta lo mide la pantalla de cada jugador (su reloj, sin la
+ * red de por medio) y viaja en el input; el motor solo lo acota.
  *
- * Inputs: {side: 0|1, type: "charged", move: 0|1, quality: 0|1|2, feint?: boolean}
- *         {side, type: "guard", quality: 0|1|2}
+ * Inputs: {side: 0|1, type: "answer", choice: 0..3, ms}   (ms desde que salió la silueta)
+ *         {side, type: "super"}                            (armar el Súper)
  *         {side, type: "switch", index: 0..2}
  *         {side, type: "forfeit"}
- * (En el código los trazos se llaman "charged" y los pulsos "fast".)
  */
 
 import { effectiveness } from "./battle-data.js";
 
-export const TICK_MS = 500;
-/** Turnos que dura el anillo de guardia (y tiempo de red) antes de que golpee el trazo. */
-export const GUARD_WINDOW = 4;
-/** Sin guardia suficiente, el aviso del trazo dura esto. */
-export const CHARGE_WARN = 2;
-/** Turnos de la animación del ataque cargado. */
-export const CHARGE_ANIM = 3;
-/** Turnos para elegir el siguiente Pokémon tras un KO (6 s). */
-export const PICK_WINDOW = 12;
-/** Turnos de espera entre cambios voluntarios (12 s). */
-export const SWITCH_COOLDOWN = 24;
-/** Turnos de combate (sin contar pausas): 3 minutos. */
-export const TIME_LIMIT = 360;
-export const MAX_ENERGY = 100;
-export const GUARD_MAX = 100;
-/** Guardia mínima para intentar un bloqueo. */
-export const GUARD_MIN = 25;
-/** Lo que se recarga por turno de combate (lleno en ~25 s). */
-export const GUARD_REGEN = 2;
-/** Gasto de guardia por intento: [fallo, bien, perfecto]. */
-export const GUARD_COST = [30, 30, 15];
-/** Daño que pasa según el bloqueo: [fallo, bien, perfecto]. */
-export const GUARD_PASS = [1, 0.4, 0];
-/** Energía que gana quien bloquea perfecto. */
-export const PARRY_ENERGY = 15;
-/** Daño del trazo según el toque: [fallo, bien, perfecto]. */
-export const TRACE_MULT = [0.6, 1, 1.3];
-export const FEINT_COST = 20;
-/** Guardia extra que pierde quien bloquea una finta. */
-export const FEINT_DRAIN = 25;
+export const TICK_MS = 250;
+const ms = (n) => Math.round(n / TICK_MS);
+/** Preparados entre rondas. */
+export const READY_TICKS = ms(2000);
+/** Círculos del dibujo en cada tramo de la ronda y lo que dura cada tramo. */
+export const CIRCLES = [4, 6, 9, 13, 18, 26, 40];
+export const STAGE_MS = 1400;
+export const GUESS_MS = STAGE_MS * CIRCLES.length;
+export const GUESS_TICKS = ms(GUESS_MS);
+/** Margen para las respuestas que llegan tarde por la red. */
+export const GRACE_TICKS = 3;
+/** Lo más que se cree a un jugador que dice haber contestado antes de lo que ve el motor. */
+export const LAG_MS = 1000;
+/** Ver la respuesta antes de la siguiente ronda. */
+export const REVEAL_TICKS = ms(2000);
+/** Para elegir el siguiente Pokémon tras un KO (6 s). */
+export const PICK_TICKS = ms(6000);
+/** Tiempo de combate (sin contar las elecciones): 4 minutos. */
+export const TIME_LIMIT = ms(240000);
+/** Opciones de cada silueta. */
+export const OPTIONS = 4;
+/** No repetir silueta hasta pasadas estas rondas. */
+const RECENT = 30;
+
+/** Potencia del ataque según lo rápido del acierto: de MIN (al final) a MAX (al momento). */
+export const GUESS_MIN = 30;
+export const GUESS_MAX = 85;
+/** Primero en acertar y contraataque (acertar cuando el rival ha fallado). */
+export const FIRST_BONUS = 1.15;
+export const COUNTER_BONUS = 1.3;
+/** Cada acierto seguido suma esto al multiplicador (hasta COMBO_CAP). */
+export const COMBO_STEP = 0.1;
+export const COMBO_CAP = 5;
+/** Súper: escala del ataque devastador. */
+export const SUPER_SCALE = 0.85;
+export const SUPER_MAX = 100;
+/** Súper por acierto y por recibir daño (por PS máximos). */
+export const SUPER_GAIN = 30;
+export const SUPER_FROM_DAMAGE = 40;
 export const DAMAGE_SPREAD = 0.08;
-export const CRIT_CHANCE = 1 / 16;
+export const CRIT_CHANCE = 1 / 10;
 export const CRIT_MULT = 1.5;
 export const STAB = 1.2;
-/** Ajuste global de daño: combates de minuto y medio o dos. */
 export const DAMAGE_BONUS = 1.15;
+/** Cuánto pesa el ataque contra la defensa (1: como en los juegos). Menos: decide más saber. */
+export const STAT_WEIGHT = 0.3;
 
 /** Generador pseudoaleatorio con semilla (mulberry32). Devuelve [número, nuevo estado]. */
 export function nextRandom(seed) {
@@ -85,50 +97,83 @@ function random(state) {
 /**
  * Daño de un ataque (sin aleatoriedad: el crítico se decide fuera).
  * @param {import("./battle-data.js").Fighter} attacker
- * @param {import("./battle-data.js").Move} move
+ * @param {{type: string, power: number}} move
  * @param {import("./battle-data.js").Fighter} defender
  * @param {boolean} [crit]
  */
 export function damage(attacker, move, defender, crit = false) {
   const stab = attacker.types.includes(move.type) ? STAB : 1;
   const eff = effectiveness(move.type, defender.types);
-  const raw = 0.5 * move.power * (attacker.atk / defender.def) * stab * eff * DAMAGE_BONUS * (crit ? CRIT_MULT : 1);
+  const raw = 0.5 * move.power * (attacker.atk / defender.def) ** STAT_WEIGHT * stab * eff * DAMAGE_BONUS * (crit ? CRIT_MULT : 1);
   return { dmg: Math.floor(raw) + 1, eff };
 }
 
+/** Multiplicador del combo. */
+export const comboMult = (combo) => 1 + Math.min(combo, COMBO_CAP) * COMBO_STEP;
+
+/** Círculos que se ven a los `elapsed` ms de la ronda. */
+export const circlesAt = (elapsed) => CIRCLES[Math.max(0, Math.min(CIRCLES.length - 1, Math.floor(elapsed / STAGE_MS)))];
+
+/** Potencia de un acierto a los `elapsed` ms. */
+export const guessPower = (elapsed) => GUESS_MIN + (GUESS_MAX - GUESS_MIN) * Math.max(0, Math.min(1, 1 - elapsed / GUESS_MS));
+
 /**
- * @param {{teams: import("./battle-data.js").Fighter[][], seed?: number}} options
+ * Siluetas posibles a partir de data/battle.json: {id, art (= id del puzzle en all/), types}.
+ * @param {Map<string, any[]>} index
  */
-export function createBattle({ teams, seed = 1 }) {
+export const duelPool = (index) => [...index].map(([id, row]) => ({ id, art: row[2], types: row[0] }));
+
+/**
+ * @param {{teams: import("./battle-data.js").Fighter[][], seed?: number, pool?: {id: string, art: string, types: string[]}[]}} options
+ */
+export function createBattle({ teams, seed = 1, pool }) {
   if (teams.length !== 2 || teams.some((t) => !t.length)) throw new Error("Hacen falta dos equipos");
-  return {
+  // Sin lista (pruebas): las siluetas de los propios equipos.
+  const own = new Map();
+  for (const f of teams.flat()) own.set(f.id, { id: f.id, art: f.art.replace(/^all\/art\/|\.webp$/g, ""), types: f.types });
+  const state = {
     tick: 0,
     clock: 0,
     seed: seed | 0,
-    /** @type {"fight" | "charge" | "pause" | "pick" | "over"} */
-    phase: "fight",
+    /** @type {"ready" | "guess" | "reveal" | "pick" | "over"} */
+    phase: "ready",
+    /** Turno en que acaba la fase actual. */
+    until: READY_TICKS,
     teams,
+    pool: pool?.length ? pool : [...own.values()],
     sides: teams.map((team) => ({
-      team: team.map((f) => ({ hp: f.hp, energy: 0 })),
+      team: team.map((f) => ({ hp: f.hp })),
       active: 0,
-      guard: GUARD_MAX,
-      switchAt: 0,
-      cd: 1,
+      combo: 0,
+      best: 0,
+      right: 0,
+      super: 0,
+      armed: false,
+      /** ¿Ya ha cambiado en esta preparación? */
+      switched: false,
     })),
-    /** @type {{side: number, move: number, quality: number, feint: boolean, until: number, guard: number | null} | null} */
-    charge: null,
-    /** Trazo que espera a que acabe el otro (los dos a la vez, o lanzado durante otro). */
-    queued: /** @type {{side: number, move: number, quality: number, feint: boolean} | null} */ (null),
-    pauseUntil: 0,
-    /** Tras la pausa, mirar si alguien se ha debilitado. */
-    checkAfterPause: false,
+    round: {
+      n: 1,
+      start: 0,
+      /** Silueta de la ronda: el Pokémon, su dibujo, las opciones (ids) y cuál es la buena. */
+      id: "",
+      art: "",
+      options: /** @type {string[]} */ ([]),
+      answer: 0,
+      /** Lo que ha contestado cada lado: null o {correct, ms}. */
+      answered: /** @type {({correct: boolean, ms: number} | null)[]} */ ([null, null]),
+      /** La siguiente silueta (se elige antes, para ir cargando el dibujo). */
+      next: /** @type {any} */ (null),
+      recent: /** @type {string[]} */ ([]),
+    },
     picks: [false, false],
-    pickUntil: 0,
     /** @type {0 | 1 | null} */
     winner: null,
     /** @type {"ko" | "time" | "forfeit" | null} */
     reason: null,
   };
+  rollNext(state);
+  return state;
 }
 
 /** El Pokémon en combate de un lado: {fighter, mon}. */
@@ -139,123 +184,175 @@ export function activeOf(state, side) {
 
 const alive = (state, side) => state.sides[side].team.filter((m) => m.hp > 0).length;
 
-/** Energía que cuesta: el trazo `move` o, con `feint`, una finta. */
-export const traceCost = (fighter, move, feint = false) => (feint ? FEINT_COST : fighter.charged[move]?.energy ?? Infinity);
-
-/** ¿Tiene energía para el trazo `move` (o la finta)? Sin mirar la fase. */
-export function canAfford(state, side, move, feint = false) {
-  const { fighter, mon } = activeOf(state, side);
-  return Boolean(fighter.charged[move]) && mon.hp > 0 && mon.energy >= traceCost(fighter, move, feint);
-}
-
-/** ¿Puede lanzar ahora el trazo `move` (o la finta)? */
-export function canCharge(state, side, move, feint = false) {
-  return state.phase === "fight" && canAfford(state, side, move, feint);
-}
-
-/** ¿Puede intentar bloquear ahora el trazo del rival? */
-export function canGuard(state, side) {
-  return state.phase === "charge" && Boolean(state.charge) && state.charge.side !== side && state.charge.guard === null && state.sides[side].guard >= GUARD_MIN;
-}
-
-/** ¿Puede cambiar ahora a `index`? (en combate, con el cambio listo; o al elegir tras un KO). */
+/** ¿Puede cambiar ahora a `index`? (al prepararse, una vez; o al elegir tras un KO). */
 export function canSwitch(state, side, index) {
   const s = state.sides[side];
   const target = s.team[index];
   if (!target || target.hp <= 0 || index === s.active) return false;
   if (state.phase === "pick") return state.picks[side];
-  return state.phase === "fight" && state.tick >= s.switchAt;
+  return state.phase === "ready" && !s.switched;
+}
+
+/** ¿Puede armar el Súper? */
+export function canSuper(state, side) {
+  const s = state.sides[side];
+  return s.super >= SUPER_MAX && !s.armed && state.phase !== "over" && state.phase !== "pick";
+}
+
+/** Milisegundos de silueta que lleva la ronda (según el motor). */
+export const guessElapsed = (state) => (state.phase === "guess" ? (state.tick - state.round.start) * TICK_MS : -1);
+
+/** Elige la silueta de la próxima ronda y sus opciones. */
+function rollNext(state) {
+  const r = state.round;
+  const pool = state.pool;
+  const pickIndex = () => Math.floor(random(state) * pool.length);
+  let target = pool[pickIndex()];
+  for (let i = 0; i < 20 && r.recent.includes(target.id); i++) target = pool[pickIndex()];
+  const options = [target.id];
+  // Una opción del mismo tipo (más difícil), el resto al azar.
+  const sameType = pool.filter((p) => p.id !== target.id && p.types[0] === target.types[0]);
+  if (sameType.length) options.push(sameType[Math.floor(random(state) * sameType.length)].id);
+  for (let i = 0; options.length < Math.min(OPTIONS, pool.length) && i < 50; i++) {
+    const p = pool[pickIndex()];
+    if (!options.includes(p.id)) options.push(p.id);
+  }
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = Math.floor(random(state) * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+  r.next = { id: target.id, art: target.art, options, answer: options.indexOf(target.id) };
+  r.recent = [...r.recent, target.id].slice(-RECENT);
 }
 
 function end(state, winner, reason, events) {
   state.phase = "over";
   state.winner = winner;
   state.reason = reason;
-  state.charge = null;
-  state.queued = null;
   events.push({ type: "end", winner, reason });
 }
 
-function startCharge(state, side, { move, quality, feint }, events) {
-  const { mon, fighter } = activeOf(state, side);
-  mon.energy -= traceCost(fighter, move, feint);
-  const guardable = state.sides[1 - side].guard >= GUARD_MIN;
-  state.phase = "charge";
-  state.charge = { side, move, quality, feint, until: state.tick + (guardable ? GUARD_WINDOW : CHARGE_WARN), guard: guardable ? null : -1 };
-  // La finta no se anuncia: el rival ve un trazo como cualquier otro.
-  events.push({ type: "chargeStart", side, move, guardable });
+function gainSuper(state, side, amount, events) {
+  const s = state.sides[side];
+  const before = s.super;
+  s.super = Math.min(SUPER_MAX, s.super + amount);
+  if (before < SUPER_MAX && s.super >= SUPER_MAX) events.push({ type: "superReady", side });
 }
 
-function resolveCharge(state, events) {
-  const { side, move, quality, feint, guard } = /** @type {NonNullable<typeof state.charge>} */ (state.charge);
-  const atk = activeOf(state, side);
-  const def = activeOf(state, 1 - side);
-  const defSide = state.sides[1 - side];
-  const guarded = guard !== null && guard >= 0;
-  if (guarded) defSide.guard = Math.max(0, defSide.guard - GUARD_COST[guard]);
-  let dmg = 0;
-  let eff = 1;
-  let crit = false;
-  if (feint) {
-    if (guarded) {
-      defSide.guard = Math.max(0, defSide.guard - FEINT_DRAIN);
-      atk.mon.energy = Math.min(MAX_ENERGY, atk.mon.energy + FEINT_COST);
-    }
-  } else {
-    const m = atk.fighter.charged[move];
-    crit = random(state) < CRIT_CHANCE;
-    const spread = 1 + (random(state) * 2 - 1) * DAMAGE_SPREAD;
-    const hit = damage(atk.fighter, m, def.fighter, crit);
-    eff = hit.eff;
-    const pass = guarded ? GUARD_PASS[guard] : 1;
-    dmg = pass === 0 ? 0 : Math.max(1, Math.round(hit.dmg * TRACE_MULT[quality] * spread * pass));
-    if (guarded && guard === 2) def.mon.energy = Math.min(MAX_ENERGY, def.mon.energy + PARRY_ENERGY);
-  }
+/** Daño a `defSide` (y el Súper que gana por recibirlo). */
+function hurt(state, defSide, dmg, events) {
+  const def = activeOf(state, defSide);
+  const real = Math.min(def.mon.hp, dmg);
   def.mon.hp = Math.max(0, def.mon.hp - dmg);
-  events.push({ type: "charged", side, move, dmg, eff, crit: crit && dmg > 0, quality, feint, guard: guarded ? guard : null, hp: def.mon.hp });
-  state.charge = null;
-  state.phase = "pause";
-  state.pauseUntil = state.tick + CHARGE_ANIM;
-  state.checkAfterPause = true;
+  gainSuper(state, defSide, (real / def.fighter.hp) * SUPER_FROM_DAMAGE, events);
+  return def.mon.hp;
 }
 
-/** Tras daño: KOs, fin del combate o a elegir el siguiente. Devuelve true si hay que parar. */
+/** Tras la ronda: KOs, fin del combate o a elegir el siguiente. Devuelve true si hay que parar. */
 function checkFaints(state, events) {
-  const down = [0, 1].filter((side) => activeOf(state, side).mon.hp <= 0 && !state.picks[side]);
+  const down = [0, 1].filter((side) => activeOf(state, side).mon.hp <= 0);
   if (!down.length) return false;
-  for (const side of down) events.push({ type: "faint", side, index: state.sides[side].active });
+  for (const side of down) {
+    events.push({ type: "faint", side, index: state.sides[side].active });
+    state.sides[side].combo = 0;
+  }
   const out = [0, 1].map((side) => alive(state, side) === 0);
   if (out[0] || out[1]) {
     end(state, out[0] && out[1] ? null : out[0] ? 1 : 0, "ko", events);
     return true;
   }
-  state.queued = null;
   state.phase = "pick";
   state.picks = [0, 1].map((side) => down.includes(side));
-  state.pickUntil = state.tick + PICK_WINDOW;
+  state.until = state.tick + PICK_TICKS;
   events.push({ type: "pick", sides: down });
   return true;
 }
 
-function doSwitch(state, side, index, forced, events) {
-  const s = state.sides[side];
-  s.active = index;
-  s.cd = 1;
-  if (!forced) s.switchAt = state.tick + SWITCH_COOLDOWN;
-  events.push({ type: "switch", side, index, forced });
+function startReady(state, events) {
+  state.phase = "ready";
+  state.until = state.tick + READY_TICKS;
+  for (const s of state.sides) s.switched = false;
+  events.push({ type: "ready", round: state.round.n, next: state.round.next.art });
 }
 
-function finishPicks(state, events) {
+function startGuess(state, events) {
+  const r = state.round;
+  const next = r.next;
+  state.phase = "guess";
+  r.start = state.tick;
+  r.id = next.id;
+  r.art = next.art;
+  r.options = next.options;
+  r.answer = next.answer;
+  r.answered = [null, null];
+  state.until = state.tick + GUESS_TICKS + GRACE_TICKS;
+  events.push({ type: "guess", round: r.n, art: r.art, options: [...r.options] });
+}
+
+/** Fin de la silueta: los que no han contestado pierden el combo y se ve quién era. */
+function startReveal(state, events) {
+  const r = state.round;
   for (const side of [0, 1]) {
-    if (!state.picks[side]) continue;
-    const next = state.sides[side].team.findIndex((m) => m.hp > 0);
-    doSwitch(state, side, next, true, events);
+    if (r.answered[side]) continue;
+    const s = state.sides[side];
+    if (s.combo >= 2) events.push({ type: "comboBreak", side, combo: s.combo });
+    s.combo = 0;
   }
-  state.picks = [false, false];
-  for (const s of state.sides) s.cd = 2;
-  state.phase = "pause";
-  state.pauseUntil = state.tick + 2;
-  state.checkAfterPause = false;
+  state.phase = "reveal";
+  state.until = state.tick + REVEAL_TICKS;
+  events.push({ type: "reveal", round: r.n, id: r.id, art: r.art, answer: r.answer, answered: r.answered.map((a) => a && { ...a }) });
+  r.n += 1;
+  rollNext(state);
+}
+
+function applyAnswer(state, side, choice, reported, events) {
+  const r = state.round;
+  if (state.phase !== "guess" || r.answered[side] || !Number.isInteger(choice) || choice < 0 || choice >= r.options.length) return;
+  const seen = (state.tick - r.start) * TICK_MS;
+  const at = Number.isFinite(reported) ? Math.max(Math.max(0, seen - LAG_MS), Math.min(seen, reported)) : seen;
+  const correct = choice === r.answer;
+  const other = r.answered[1 - side];
+  r.answered[side] = { correct, ms: at };
+  const s = state.sides[side];
+  if (!correct) {
+    if (s.combo >= 2) events.push({ type: "comboBreak", side, combo: s.combo });
+    s.combo = 0;
+    events.push({ type: "answer", side, correct, ms: at });
+    return;
+  }
+  const first = !other?.correct;
+  const counter = Boolean(other && !other.correct);
+  events.push({ type: "answer", side, correct, ms: at, first });
+  const atk = activeOf(state, side);
+  const def = activeOf(state, 1 - side);
+  if (def.mon.hp <= 0) return;
+  const isSuper = s.armed;
+  const move = atk.fighter.charged[isSuper ? 1 : 0];
+  const quick = guessPower(at);
+  // El Súper también premia la rapidez, pero menos (entre el 70 % y el 100 %).
+  const power = isSuper ? move.power * SUPER_SCALE * (0.7 + (0.3 * (quick - GUESS_MIN)) / (GUESS_MAX - GUESS_MIN)) : quick;
+  const crit = random(state) < CRIT_CHANCE;
+  const spread = 1 + (random(state) * 2 - 1) * DAMAGE_SPREAD;
+  const mult = comboMult(s.combo) * (first ? FIRST_BONUS : 1) * (counter ? COUNTER_BONUS : 1);
+  const hit = damage(atk.fighter, { type: move.type, power }, def.fighter, crit);
+  const dmg = Math.max(1, Math.round(hit.dmg * mult * spread));
+  s.combo += 1;
+  s.best = Math.max(s.best, s.combo);
+  s.right += 1;
+  if (isSuper) {
+    s.armed = false;
+    s.super = 0;
+  }
+  const hp = hurt(state, 1 - side, dmg, events);
+  if (!isSuper) gainSuper(state, side, SUPER_GAIN, events);
+  events.push({ type: "hit", side, move: isSuper ? 1 : 0, super: isSuper, dmg, eff: hit.eff, crit, first, counter, combo: s.combo, hp, ms: at });
+}
+
+function doSwitch(state, side, index, events) {
+  const s = state.sides[side];
+  s.active = index;
+  s.switched = true;
+  events.push({ type: "switch", side, index, forced: state.phase === "pick" });
 }
 
 function applyInput(state, input, events) {
@@ -265,38 +362,47 @@ function applyInput(state, input, events) {
     case "forfeit":
       if (state.phase !== "over") end(state, 1 - side, "forfeit", events);
       return;
-    case "guard":
-      if (canGuard(state, side)) {
-        state.charge.guard = Math.max(0, Math.min(2, Number(input.quality) | 0));
+    case "answer":
+      applyAnswer(state, side, Number(input.choice), Number(input.ms), events);
+      return;
+    case "super":
+      if (canSuper(state, side)) {
+        state.sides[side].armed = true;
+        events.push({ type: "superArmed", side });
       }
       return;
     case "switch": {
       const index = Number(input.index);
       if (!canSwitch(state, side, index)) return;
+      doSwitch(state, side, index, events);
       if (state.phase === "pick") {
-        const s = state.sides[side];
-        s.active = index;
         state.picks[side] = false;
-        events.push({ type: "switch", side, index, forced: true });
-        // Si el otro también elegía, aún no se sigue (finishPicks lo hace al acabar).
-        if (!state.picks[0] && !state.picks[1]) finishPicks(state, events);
-        return;
-      }
-      doSwitch(state, side, index, false, events);
-      return;
-    }
-    case "charged": {
-      const trace = { side, move: Number(input.move) === 1 ? 1 : 0, quality: Math.max(0, Math.min(2, Number(input.quality) | 0)), feint: Boolean(input.feint) };
-      if (state.phase === "fight") {
-        if (canAfford(state, side, trace.move, trace.feint)) startCharge(state, side, trace, events);
-      } else if ((state.phase === "charge" || state.phase === "pause") && !state.queued && state.charge?.side !== side && canAfford(state, side, trace.move, trace.feint)) {
-        // Lanzado mientras el rival trazaba: sale en cuanto acabe el suyo.
-        state.queued = trace;
+        if (!state.picks[0] && !state.picks[1]) startReady(state, events);
       }
       return;
     }
     default:
   }
+}
+
+/** Tras un KO, el que no ha elegido a tiempo saca al primero que quede. */
+function finishPicks(state, events) {
+  for (const side of [0, 1]) {
+    if (!state.picks[side]) continue;
+    const next = state.sides[side].team.findIndex((m) => m.hp > 0);
+    doSwitch(state, side, next, events);
+    state.picks[side] = false;
+  }
+  startReady(state, events);
+}
+
+function timeUp(state, events) {
+  const score = (side) => {
+    const team = state.sides[side].team;
+    return alive(state, side) * 1000 + team.reduce((sum, m, i) => sum + m.hp / state.teams[side][i].hp, 0);
+  };
+  const [a, b] = [score(0), score(1)];
+  end(state, Math.abs(a - b) < 1e-9 ? null : a > b ? 0 : 1, "time", events);
 }
 
 /**
@@ -309,101 +415,68 @@ export function step(state, inputs = []) {
   const events = [];
   if (state.phase === "over") return events;
   state.tick += 1;
+  if (state.phase !== "pick") state.clock += 1;
 
-  // Trazos a la vez: primero el más rápido.
-  const charged = inputs.filter((i) => i?.type === "charged");
-  if (charged.length === 2 && charged[0].side !== charged[1].side && state.phase === "fight") {
-    const [a, b] = charged.map((i) => ({ ...i, speed: activeOf(state, i.side).fighter.speed }));
-    const [first, second] = a.speed > b.speed || (a.speed === b.speed && random(state) < 0.5) ? [a, b] : [b, a];
-    applyInput(state, first, events);
-    applyInput(state, second, events); // queda en espera (fase "charge")
-    for (const input of inputs) if (input?.type !== "charged") applyInput(state, input, events);
-  } else {
-    for (const input of inputs) applyInput(state, input, events);
+  for (const input of inputs) {
+    applyInput(state, input, events);
+    if (state.phase === "over") return events;
   }
-  if (state.phase === "over") return events;
 
   switch (state.phase) {
-    case "charge":
-      if (state.charge && ((state.charge.guard !== null && state.charge.guard >= 0) || state.tick >= state.charge.until)) resolveCharge(state, events);
+    case "ready":
+      if (state.tick >= state.until) startGuess(state, events);
       break;
-    case "pause":
-      if (state.tick >= state.pauseUntil) {
-        if (state.checkAfterPause) {
-          state.checkAfterPause = false;
-          if (checkFaints(state, events)) break;
-        }
-        const q = state.queued;
-        state.queued = null;
-        state.phase = "fight";
-        if (q && canCharge(state, q.side, q.move, q.feint)) startCharge(state, q.side, q, events);
-      }
+    case "guess": {
+      const r = state.round;
+      // Se acaba al contestar los dos, al acabarse el tiempo o si alguien cae.
+      const ko = [0, 1].some((side) => activeOf(state, side).mon.hp <= 0);
+      if ((r.answered[0] && r.answered[1]) || ko || state.tick >= state.until) startReveal(state, events);
+      break;
+    }
+    case "reveal":
+      if (state.tick >= state.until && !checkFaints(state, events)) startReady(state, events);
       break;
     case "pick":
-      if (state.tick >= state.pickUntil) finishPicks(state, events);
-      break;
-    case "fight":
-      fight(state, events);
+      if (state.tick >= state.until) finishPicks(state, events);
       break;
     default:
   }
+  // El tiempo no corta una silueta a medias: se mira entre rondas.
+  if (state.phase !== "over" && state.phase !== "pick" && state.phase !== "guess" && state.clock >= TIME_LIMIT) timeUp(state, events);
   return events;
 }
 
-function fight(state, events) {
-  state.clock += 1;
-  for (const s of state.sides) s.guard = Math.min(GUARD_MAX, s.guard + GUARD_REGEN);
-  // Ataques rápidos: se calculan los dos y después se aplican (a la vez).
-  const hits = [];
-  for (const side of [0, 1]) {
-    const s = state.sides[side];
-    s.cd -= 1;
-    if (s.cd > 0) continue;
-    const atk = activeOf(state, side);
-    const def = activeOf(state, 1 - side);
-    s.cd = atk.fighter.fast.turns;
-    const crit = random(state) < CRIT_CHANCE;
-    const base = damage(atk.fighter, atk.fighter.fast, def.fighter, crit);
-    const dmg = Math.max(1, Math.round(base.dmg * (1 + (random(state) * 2 - 1) * DAMAGE_SPREAD)));
-    const eff = base.eff;
-    hits.push({ side, dmg, eff, crit, atk, def });
-  }
-  for (const { side, dmg, eff, crit, atk, def } of hits) {
-    def.mon.hp = Math.max(0, def.mon.hp - dmg);
-    atk.mon.energy = Math.min(MAX_ENERGY, atk.mon.energy + atk.fighter.fast.energy);
-    events.push({ type: "fast", side, dmg, eff, crit, hp: def.mon.hp });
-  }
-  if (checkFaints(state, events)) return;
-  if (state.clock >= TIME_LIMIT) {
-    const score = (side) => {
-      const team = state.sides[side].team;
-      return alive(state, side) * 1000 + team.reduce((sum, m, i) => sum + m.hp / state.teams[side][i].hp, 0);
-    };
-    const [a, b] = [score(0), score(1)];
-    end(state, Math.abs(a - b) < 1e-9 ? null : a > b ? 0 : 1, "time", events);
-  }
-}
-
 /**
- * Lo que se ve del combate (para pintarlo o mandarlo por la red): pequeño y sin
- * los datos fijos de los equipos.
+ * Lo que se ve del combate (para pintarlo o mandarlo por la red): pequeño, sin
+ * los datos fijos de los equipos y sin la respuesta hasta que se destapa.
  */
 export function snapshot(state) {
+  const r = state.round;
+  const guessing = state.phase === "guess";
   return {
     tick: state.tick,
     phase: state.phase,
+    left: Math.max(0, state.until - state.tick),
     timeLeft: Math.max(0, TIME_LIMIT - state.clock),
+    round: {
+      n: state.phase === "reveal" ? r.n - 1 : r.n,
+      art: guessing ? r.art : "",
+      options: guessing ? [...r.options] : [],
+      at: guessing ? state.tick - r.start : -1,
+      answered: guessing ? r.answered.map((a) => (a ? { correct: a.correct } : null)) : [null, null],
+      next: r.next?.art ?? "",
+    },
     sides: state.sides.map((s) => ({
       active: s.active,
-      guard: Math.round(s.guard),
-      switchIn: Math.max(0, s.switchAt - state.tick),
-      team: s.team.map((m) => [m.hp, m.energy]),
+      combo: s.combo,
+      best: s.best,
+      right: s.right,
+      super: Math.round(s.super),
+      armed: s.armed,
+      switched: s.switched,
+      team: s.team.map((m) => [m.hp]),
     })),
-    charge: state.charge
-      ? { side: state.charge.side, move: state.charge.move, left: Math.max(0, state.charge.until - state.tick), decided: state.charge.guard !== null }
-      : null,
     picks: state.phase === "pick" ? [...state.picks] : [false, false],
-    pickLeft: state.phase === "pick" ? Math.max(0, state.pickUntil - state.tick) : 0,
     winner: state.winner,
     reason: state.reason,
   };
@@ -412,27 +485,40 @@ export function snapshot(state) {
 /**
  * Estado aproximado a partir de un snapshot y los equipos: lo justo para que la
  * máquina decida (modo Auto del invitado online, que no ejecuta el motor).
+ * @param {number} [answer] La opción buena, si la pantalla la sabe (-1 si no).
  */
-export function stateFromSnap(snap, teams) {
+export function stateFromSnap(snap, teams, answer = -1) {
+  const r = snap.round ?? { n: 1, art: "", options: [], at: -1, answered: [null, null] };
   return {
     tick: snap.tick,
     clock: TIME_LIMIT - snap.timeLeft,
     seed: 0,
     phase: snap.phase,
+    until: snap.tick + (snap.left ?? 0),
     teams,
+    pool: [],
     sides: snap.sides.map((s) => ({
-      team: s.team.map(([hp, energy]) => ({ hp, energy })),
+      team: s.team.map(([hp]) => ({ hp })),
       active: s.active,
-      guard: s.guard,
-      switchAt: snap.tick + s.switchIn,
-      cd: 1,
+      combo: s.combo ?? 0,
+      best: s.best ?? 0,
+      right: s.right ?? 0,
+      super: s.super ?? 0,
+      armed: Boolean(s.armed),
+      switched: Boolean(s.switched),
     })),
-    charge: snap.charge ? { side: snap.charge.side, move: snap.charge.move, quality: 1, feint: false, until: snap.tick + snap.charge.left, guard: snap.charge.decided ? -1 : null } : null,
-    queued: null,
-    pauseUntil: 0,
-    checkAfterPause: false,
+    round: {
+      n: r.n,
+      start: snap.tick - Math.max(0, r.at),
+      id: "",
+      art: r.art,
+      options: r.options ?? [],
+      answer,
+      answered: (r.answered ?? [null, null]).map((a) => (a ? { correct: a.correct, ms: 0 } : null)),
+      next: null,
+      recent: [],
+    },
     picks: snap.picks,
-    pickUntil: snap.tick + snap.pickLeft,
     winner: snap.winner,
     reason: snap.reason,
   };

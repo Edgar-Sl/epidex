@@ -1,63 +1,61 @@
 /**
- * Pantalla del Duelo de epiciclos: la arena con los dos Pokémon, sus PS y su
- * guardia, los trazos (se llenan de energía; al lanzarlos sale el dial y se
- * toca a tiempo), la finta, el anillo de guardia, los cambios y el final.
+ * Pantalla del "Duelo de siluetas": la arena con los dos Pokémon y sus PS; en
+ * cada ronda, la silueta de epiciclos se dibuja en la pantalla (cada vez con
+ * más círculos) y abajo salen cuatro nombres. Acertar ataca: cuanto antes,
+ * más fuerte (lo dice la barra de potencia). Luego se ve quién era.
  *
  * No sabe de dónde viene el combate: pinta lo que manda la sesión
- * (app/battle-session.js) y le pasa lo que decide el jugador.
+ * (app/battle-session.js) y le pasa lo que decide el jugador. Mide el tiempo
+ * de cada respuesta con su propio reloj desde que sale la silueta (así la red
+ * no le quita potencia a nadie).
  *
- * Teclado: 1 y 2 trazos · F finta · 3 y 4 cambiar · Espacio: tocar (dial y guardia).
- * Con el dial o el anillo a la vista, tocar en cualquier parte de la pantalla cuenta.
- * En los primeros combates salen consejos en la línea de texto (TIPS_KEY).
+ * Teclado: 1-4 (o A, B, C, D): contestar · S: Súper · Q y W: cambiar.
  */
 
 import { aiInputs } from "../core/battle-ai.js";
 import { effectivenessLabel, moveName, typeName } from "../core/battle-data.js";
-import { FEINT_COST, GUARD_MAX, GUARD_MIN, TICK_MS, stateFromSnap } from "../core/battle.js";
+import { CIRCLES, GUESS_MAX, STAGE_MS, SUPER_MAX, TICK_MS, circlesAt, guessPower, stateFromSnap } from "../core/battle.js";
+import { EpicycleRenderer } from "../render/epicycles.js";
 import { avatarEl } from "./account-view.js";
 import { burstConfetti } from "./confetti.js";
 import { h, replayAnimation } from "./dom.js";
-
-const svgIcon = (id, cls = "") => {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("aria-hidden", "true");
-  if (cls) svg.setAttribute("class", cls);
-  const use = document.createElementNS(ns, "use");
-  use.setAttribute("href", `#${id}`);
-  svg.append(use);
-  return svg;
-};
 
 const mmss = (ticks) => {
   const s = Math.ceil((ticks * TICK_MS) / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** Dial del trazo: una vuelta (ms) y zonas (grados a cada lado) de [perfecto, bien]. */
-const DIAL = { cheap: { period: 1250, zones: [11, 32] }, nuke: { period: 980, zones: [8, 24] } };
-/** Anillo de guardia: lo que tarda en cerrarse y márgenes (ms) de [perfecto, bien]. */
-const GUARD_MS = 1300;
-const GUARD_ZONES = [110, 260];
-
-/** Escudo de la guardia (para no confundir su barra con la de PS). */
-const shieldIcon = () => {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("class", "bt-shield");
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", "M12 2 4 5.2v6.1c0 5 3.4 9.3 8 10.7 4.6-1.4 8-5.7 8-10.7V5.2z");
-  svg.append(path);
-  return svg;
-};
-
-/** Primeros combates: consejos en la línea de texto (se guardan cuántos llevas). */
-const TIPS_KEY = "epidex:bt-tips";
+/** Combo: a partir de cuántos aciertos seguidos sale cada rótulo. */
+const COMBO_TIERS = [3, 5, 8];
+/** Primeros combates: consejos (se guardan cuántos llevas). */
+const TIPS_KEY = "epidex:bt-tips4";
 const TIP_BATTLES = 3;
+const LETTERS = ["A", "B", "C", "D"];
+/** Lo que tarda en trazarse el dibujo de cada tramo (luego se queda quieto). */
+const TRACE_MS = 1000;
 
 const typeVar = (type) => `--type: var(--t-${type}); --type-ink: var(--t-${type}-ink, #fff)`;
+const buzz = (ms) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // sin vibración
+  }
+};
+
+/** Dibujos de las siluetas (data/all/puzzles/<art>.json), con caché. */
+const puzzles = new Map();
+function loadPuzzle(dataDir, art) {
+  if (!art) return Promise.resolve(null);
+  if (!puzzles.has(art)) {
+    const p = fetch(`${dataDir}/all/puzzles/${art}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    puzzles.set(art, p);
+    p.then((v) => {
+      if (!v) puzzles.delete(art); // que se pueda reintentar
+    });
+  }
+  return puzzles.get(art);
+}
 
 /**
  * @param {Object} o
@@ -69,8 +67,7 @@ const typeVar = (type) => `--type: var(--t-${type}); --type-ink: var(--t-${type}
  */
 export function createBattleView({ dialog, root, t, lang, dataDir }) {
   /**
-   * Juega un combate hasta el final. Se resuelve con lo que elija el jugador
-   * en la pantalla final: {action: "rematch" | "exit", result}.
+   * Juega un combate y resuelve cuando el jugador sale.
    *
    * @param {Object} o
    * @param {any} o.session                 LocalSession | HostSession | GuestSession
@@ -83,15 +80,18 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
   function play({ session, teams, names, players, rematch = false, onEnd }) {
     const me = session.mySide;
     const foe = 1 - me;
-    const nameOf = (side, index) => names.get(teams[side][index].id) ?? `#${teams[side][index].id}`;
+    const pokeName = (id) => names.get(id) ?? `#${id}`;
+    const nameOf = (side, index) => pokeName(teams[side][index].id);
+    const activeName = (side) => nameOf(side, snap.sides[side].active);
+    const activeFighter = (side) => teams[side][snap.sides[side].active];
+    /** @type {any} */
     let snap = null;
     let ended = false;
     let resolveDone;
     const done = new Promise((resolve) => (resolveDone = resolve));
-    const stats = { dealt: 0, crits: 0, supers: 0, charged: 0, perfect: 0, blocks: 0 };
+    const stats = { dealt: 0, right: 0, fastest: Infinity, supers: 0, best: 0 };
     const shown = [null, null]; // índice que se ve en cada lado
     let countdown = 0;
-    // Consejos en los primeros combates.
     let tips = false;
     try {
       const n = Number(localStorage.getItem(TIPS_KEY)) || 0;
@@ -100,11 +100,21 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
     } catch {
       // sin almacenamiento: sin consejos
     }
-    const tipped = { trace: false, guard: 0 };
+    const tipped = new Set();
+    const tip = (key) => {
+      if (!tips || tipped.has(key) || session.auto) return;
+      tipped.add(key);
+      say(t(key));
+    };
 
-    // Auto del invitado online: decide sobre el último turno recibido.
+    /** La silueta en marcha: su reloj, sus opciones y lo que he contestado. */
+    /** @type {null | {n: number, t0: number, art: string, options: string[], answer: number, picked: number, result: null | boolean, stage: number, drawn: number, terms: any}} */
+    let round = null;
+
+    // Auto del invitado online: decide sobre el último turno recibido (con la
+    // respuesta que trae el dibujo, que ya tenemos).
     if ("autoPolicy" in session) {
-      session.autoPolicy = (s) => aiInputs(stateFromSnap(s, teams), me, "hard");
+      session.autoPolicy = (s) => aiInputs(stateFromSnap(s, teams, round && s.phase === "guess" ? round.answer : -1), me, "hard");
     }
 
     // ---- Estructura ---------------------------------------------------------------
@@ -112,42 +122,66 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
     const hud = (side) => {
       const el = h("div", { class: `bt-hud bt-hud--${side === me ? "me" : "foe"}` });
       el.name = h("span", { class: "bt-hud-name" });
-      el.cp = h("span", { class: "bt-hud-cp digits" });
       el.types = h("span", { class: "bt-hud-types" });
       el.fill = h("span", { class: "bt-hp-fill" });
       el.trail = h("span", { class: "bt-hp-trail" });
       el.nums = h("span", { class: "bt-hud-nums digits" });
-      el.guard = h("span", { class: "bt-guard-fill" });
+      el.sup = h("span", { class: "bt-hud-sup-fill" });
+      el.dots = h("span", { class: "bt-hud-team", "aria-hidden": "true" });
+      el.mark = h("span", { class: "bt-hud-mark", hidden: true });
       el.append(
-        h("div", { class: "bt-hud-top" }, el.name, el.cp),
+        el.mark,
+        h("div", { class: "bt-hud-top" }, el.name, el.dots),
+        h("div", { class: "bt-hp", role: "presentation" }, el.trail, el.fill),
         h("div", { class: "bt-hud-mid" }, el.types, el.nums),
-        h("div", { class: "bt-hp-row" }, h("span", { class: "bt-bar-tag", text: t("btHp") }), h("div", { class: "bt-hp", role: "presentation" }, el.trail, el.fill)),
-        h("div", { class: "bt-guard-row", title: t("btGuard") }, shieldIcon(), h("div", { class: "bt-guard", role: "presentation" }, el.guard)),
+        h("div", { class: "bt-hud-sup", title: t("btSuperTitle") }, el.sup),
       );
       return el;
     };
 
     const spot = (side) => {
       const img = h("img", { class: "bt-mon", alt: "", decoding: "async", draggable: "false" });
-      const el = h("div", { class: `bt-spot bt-spot--${side === me ? "me" : "foe"}` }, h("span", { class: "bt-plat", "aria-hidden": "true" }), img);
+      const el = h("div", { class: `bt-spot bt-spot--${side === me ? "me" : "foe"}` },
+        h("span", { class: "bt-plat", "aria-hidden": "true" }, h("span", { class: "bt-plat-orbit" })),
+        img);
       el.img = img;
+      return el;
+    };
+
+    const comboEl = (side) => {
+      const el = h("div", { class: `bt-combo bt-combo--${side === me ? "me" : "foe"}`, "aria-hidden": "true" });
+      el.num = h("span", { class: "bt-combo-num digits" });
+      el.label = h("span", { class: "bt-combo-label", text: t("btCombo") });
+      el.append(el.num, el.label);
       return el;
     };
 
     const hudEls = [hud(0), hud(1)];
     const spots = [spot(0), spot(1)];
+    const combos = [comboEl(0), comboEl(1)];
     const fx = h("div", { class: "bt-fx", "aria-hidden": "true" });
     const floats = h("div", { class: "bt-floats", "aria-hidden": "true" });
     const banner = h("div", { class: "bt-banner", "aria-hidden": "true" });
     const overlay = h("div", { class: "bt-overlay", hidden: true });
+
+    // La silueta: en el centro de la pantalla, con sus círculos.
+    const silCanvas = h("canvas", { class: "bt-sil-canvas", "aria-hidden": "true" });
+    const silArt = h("img", { class: "bt-sil-art", alt: "", draggable: "false", hidden: true });
+    const silName = h("p", { class: "bt-sil-name" });
+    const sil = h("div", { class: "bt-sil", hidden: true }, h("div", { class: "bt-sil-box" }, silCanvas, silArt), silName);
+    let renderer = null;
+
     const arena = h(
       "div",
       { class: "bt-arena" },
-      h("div", { class: "bt-field", "aria-hidden": "true" }, h("span", { class: "bt-sun" })),
+      h("div", { class: "bt-field", "aria-hidden": "true" }, h("span", { class: "bt-grid" })),
       spots[foe],
       spots[me],
+      sil,
       hudEls[foe],
       hudEls[me],
+      combos[foe],
+      combos[me],
       fx,
       floats,
       banner,
@@ -155,6 +189,7 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
     );
 
     const timer = h("span", { class: "bt-timer digits", title: t("btTime") });
+    const roundEl = h("span", { class: "bt-round digits" });
     const autoBtn = h("button", { type: "button", class: "bt-chip bt-auto", "aria-pressed": "false", title: t("btAutoTitle") }, h("span", { class: "bt-auto-dot" }), t("btAuto"));
     const flagBtn = h("button", { type: "button", class: "bt-chip bt-flag", title: t("btForfeit"), "aria-label": t("btForfeit") }, "🏳");
     const foeChip = h(
@@ -164,55 +199,59 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       h("span", { class: "bt-trainer-name", text: players[foe]?.name ?? "" }),
     );
     const top = h("div", { class: "bt-top" }, foeChip, timer, h("div", { class: "bt-top-actions" }, autoBtn, flagBtn));
+    // La arena va en la pantalla del aparato, con su marco gris y su rótulo.
+    const bezel = h("div", { class: "bt-bezel" },
+      h("p", { class: "bt-bezel-label" },
+        h("span", { class: "bt-bezel-led", "aria-hidden": "true" }),
+        roundEl,
+        h("span", { class: "bt-bezel-vs", text: "VS" })),
+      arena);
 
     const ticker = h("p", { class: "bt-ticker", "aria-live": "polite" });
 
-    const moveBtns = [0, 1].map((i) => {
-      const b = h("button", { type: "button", class: "bt-move", "data-key": String(i + 1) });
-      b.liquid = h("span", { class: "bt-move-liquid", "aria-hidden": "true" });
-      b.label = h("span", { class: "bt-move-name" });
-      b.cost = h("span", { class: "bt-move-cost digits" });
-      b.append(h("span", { class: "bt-move-orb" }, b.liquid, h("span", { class: "bt-move-glyph", "aria-hidden": "true", text: i === 0 ? "1" : "2" })), b.label, b.cost);
-      b.addEventListener("click", () => openDial(i));
+    // El panel de respuestas: la potencia que queda y los cuatro nombres.
+    const powerFill = h("span", { class: "bt-power-fill" });
+    const powerText = h("span", { class: "bt-power-text" });
+    const quizTitle = h("span", { class: "bt-quiz-title" });
+    const quizFoe = h("span", { class: "bt-quiz-foe" });
+    const answerBtns = LETTERS.map((letter, i) => {
+      const b = h("button", { type: "button", class: "bt-answer", "data-key": letter, disabled: true });
+      b.nameEl = h("span", { class: "bt-answer-name" });
+      b.append(h("span", { class: "bt-answer-key", "aria-hidden": "true", text: letter }), b.nameEl);
+      b.addEventListener("click", () => answer(i));
       return b;
     });
-
-    const feintBtn = h("button", { type: "button", class: "bt-feint", "data-key": "F", title: t("btFeintTitle", { n: FEINT_COST }) },
-      h("span", { class: "bt-feint-glyph", "aria-hidden": "true", text: "≈" }),
-      h("span", { class: "bt-feint-name", text: t("btFeint") }),
-      h("span", { class: "bt-move-cost digits", text: String(FEINT_COST) }));
-    feintBtn.addEventListener("click", () => {
-      if (feintBtn.disabled) return;
-      session.input({ type: "charged", move: 1, quality: 1, feint: true });
-      say(t("btFeintSent"));
-    });
+    const pad = h("div", { class: "bt-pad bt-quiz", "data-state": "idle" },
+      h("div", { class: "bt-quiz-head" }, quizTitle, quizFoe),
+      h("div", { class: "bt-power", "aria-hidden": "true" }, powerFill, powerText),
+      h("div", { class: "bt-answers", role: "group" }, ...answerBtns));
 
     const benchBtns = [0, 1].map((i) => {
-      const b = h("button", { type: "button", class: "bt-bench-btn", "data-key": String(i + 3) });
+      const b = h("button", { type: "button", class: "bt-bench-btn", "data-key": i ? "W" : "Q" });
       b.img = h("img", { alt: "", decoding: "async", draggable: "false" });
-      b.wait = h("span", { class: "bt-bench-wait digits", "aria-hidden": "true" });
-      // Nombre y PS: solo se ven en pantallas apaisadas (el banquillo va en filas).
       b.nameEl = h("span", { class: "bt-bench-name" });
-      b.hpEl = h("span", { class: "bt-bench-hp digits" });
-      b.append(h("span", { class: "bt-bench-ring" }, b.img, b.wait), h("span", { class: "bt-bench-text", "aria-hidden": "true" }, b.nameEl, h("span", { class: "bt-bench-bar" }), b.hpEl));
+      b.append(h("span", { class: "bt-bench-ring" }, b.img, h("span", { class: "bt-bench-swap", "aria-hidden": "true", text: "⇄" })), b.nameEl);
       b.addEventListener("click", () => {
-        if (b.dataset.index !== undefined) session.input({ type: "switch", index: Number(b.dataset.index) });
+        if (b.dataset.index !== undefined && !b.disabled) session.input({ type: "switch", index: Number(b.dataset.index) });
       });
       return b;
     });
 
-    const fastLabel = h("span", { class: "bt-fast" });
-    const myGuard = h("span", { class: "bt-guard-fill" });
-    const myGuardBox = h("span", { class: "bt-my-guard" }, shieldIcon(), h("span", { class: "bt-my-guard-label", text: t("btGuard") }), h("span", { class: "bt-guard" }, myGuard));
-    const controls = h(
-      "div",
-      { class: "bt-controls" },
-      h("div", { class: "bt-bench", role: "group", "aria-label": t("btBench"), "data-label": t("btBench") }, ...benchBtns),
-      h("div", { class: "bt-moves", role: "group", "aria-label": t("btCharged"), "data-label": t("btCharged") }, ...moveBtns),
-      h("div", { class: "bt-info" }, fastLabel, feintBtn, myGuardBox),
-    );
+    const superBtn = h("button", { type: "button", class: "bt-super-btn", "data-key": "S", title: t("btSuperTitle") });
+    superBtn.pct = h("span", { class: "bt-super-pct digits" });
+    superBtn.append(h("span", { class: "bt-super-btn-fill", "aria-hidden": "true" }), h("span", { class: "bt-super-btn-text" }, h("span", { class: "bt-super-btn-name", text: t("btSuperBtn") }), superBtn.pct));
+    superBtn.addEventListener("click", () => {
+      if (superBtn.disabled) return;
+      session.input({ type: "super" });
+      superBtn.classList.add("is-armed");
+      buzz(20);
+    });
 
-    const screen = h("div", { class: "bt-screen" }, top, arena, ticker, controls);
+    const dock = h("div", { class: "bt-dock" },
+      h("div", { class: "bt-bench", role: "group", "aria-label": t("btBench") }, ...benchBtns),
+      superBtn);
+
+    const screen = h("div", { class: "bt-screen" }, top, bezel, ticker, pad, dock);
     root.replaceChildren(screen);
 
     // ---- Pintar el estado -----------------------------------------------------------
@@ -222,31 +261,16 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       const sp = spots[side];
       sp.img.src = `${dataDir}/${f.art}`;
       sp.img.alt = nameOf(side, index);
+      sp.setAttribute("style", typeVar(f.types[0]));
       sp.classList.remove("is-fainted");
       if (entering) replayAnimation(sp, "is-entering");
       const el = hudEls[side];
       el.name.textContent = nameOf(side, index);
       if (f.inspired) el.name.append(h("span", { class: "bt-inspired", title: t("btInspired"), text: " ✦" }));
-      el.cp.textContent = `${t("btCp")} ${f.cp}`;
       el.types.replaceChildren(...f.types.map((ty) => h("span", { class: "type-pill", style: typeVar(ty), text: typeName(ty, lang) })));
       el.fill.style.transition = "none";
       el.trail.style.transition = "none";
       shown[side] = index;
-      if (side === me) {
-        fastLabel.replaceChildren(
-          h("span", { class: "bt-fast-kicker", text: t("btPulse") }),
-          h("span", { class: "type-dot", style: typeVar(f.fast.type) }),
-          h("span", { class: "bt-fast-name", text: moveName(f.fast.key, lang) }),
-        );
-        fastLabel.title = t("btHowPulse");
-        moveBtns.forEach((b, i) => {
-          const m = f.charged[i];
-          b.setAttribute("style", typeVar(m.type));
-          b.label.textContent = moveName(m.key, lang);
-          b.title = `${moveName(m.key, lang)} · ${typeName(m.type, lang)} · ${t("btPower")} ${m.power} · ${m.energy} ${t("btEnergy")}`;
-          b.setAttribute("aria-label", b.title);
-        });
-      }
     }
 
     function render() {
@@ -266,38 +290,30 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
           el.trail.style.width = `${ratio * 100}%`;
         });
         el.dataset.hp = ratio > 0.5 ? "high" : ratio > 0.2 ? "mid" : "low";
-        el.nums.textContent = side === me ? `${hp} / ${f.hp}` : `${Math.ceil(ratio * 100)} %`;
-        el.guard.style.width = `${(s.guard / GUARD_MAX) * 100}%`;
-        el.dataset.guard = s.guard >= GUARD_MIN ? "ok" : "low";
+        el.nums.textContent = side === me ? `${hp}/${f.hp}` : `${Math.ceil(ratio * 100)}%`;
+        el.sup.style.width = `${(s.super / SUPER_MAX) * 100}%`;
+        el.classList.toggle("is-super", s.super >= SUPER_MAX);
+        el.dots.replaceChildren(...s.team.map(([mhp], i) => h("i", { class: mhp <= 0 ? "is-down" : i === s.active ? "is-on" : "" })));
+        setCombo(side, s.combo);
       }
-      const mine = snap.sides[me];
-      myGuard.style.width = `${(mine.guard / GUARD_MAX) * 100}%`;
-      myGuardBox.dataset.guard = mine.guard >= GUARD_MIN ? "ok" : "low";
-      myGuardBox.title = t("btGuardTitle", { n: Math.round(mine.guard) });
+      roundEl.textContent = t("btRound", { n: snap.round?.n ?? 1 });
       timer.textContent = mmss(snap.timeLeft);
-      timer.classList.toggle("is-low", snap.timeLeft <= 40);
+      timer.classList.toggle("is-low", snap.timeLeft <= 80);
 
-      const fighter = teams[me][mine.active];
-      const [, energy] = mine.team[mine.active];
-      const canAct = snap.phase === "fight" && !ended && countdown <= 0;
-      moveBtns.forEach((b, i) => {
-        const cost = fighter.charged[i].energy;
-        const ready = energy >= cost;
-        b.style.setProperty("--fill", String(Math.min(1, energy / cost)));
-        b.classList.toggle("is-ready", ready);
-        b.cost.textContent = ready ? t("btReady") : `${Math.floor(energy)}/${cost}`;
-        b.disabled = !(ready && canAct) || dial !== null;
-      });
-      if (tips && !tipped.trace && canAct && !session.auto && moveBtns.some((b) => b.classList.contains("is-ready"))) {
-        tipped.trace = true;
-        say(t("btTipTrace"));
-        moveBtns.find((b) => b.classList.contains("is-ready"))?.classList.add("is-hinted");
-      }
-      feintBtn.disabled = !(energy >= FEINT_COST && canAct) || dial !== null;
-      feintBtn.classList.toggle("is-ready", energy >= FEINT_COST);
-      if (dial && (snap.phase === "pick" || snap.phase === "over" || session.auto)) closeDial();
+      const mine = snap.sides[me];
+      const live = !ended && countdown <= 0 && !session.auto;
+      // Súper
+      const full = mine.super >= SUPER_MAX;
+      superBtn.style.setProperty("--p", String(Math.min(1, mine.super / SUPER_MAX)));
+      superBtn.classList.toggle("is-ready", full && !mine.armed);
+      superBtn.classList.toggle("is-armed", mine.armed);
+      superBtn.pct.textContent = mine.armed ? t("btSuperArmedShort") : full ? t("btSuperNow") : `${Math.floor(mine.super)}%`;
+      superBtn.disabled = !live || !full || mine.armed || snap.phase === "pick" || snap.phase === "over";
+      if (full && !mine.armed) tip("btTipSuper");
 
+      // Banquillo: solo al prepararse.
       const bench = mine.team.map((m, i) => ({ m, i })).filter(({ i }) => i !== mine.active);
+      const canSwap = live && snap.phase === "ready" && !mine.switched;
       benchBtns.forEach((b, k) => {
         const slot = bench[k];
         b.hidden = !slot;
@@ -307,19 +323,211 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
         if (!b.img.src.endsWith(f.art)) b.img.src = `${dataDir}/${f.art}`;
         const r = Math.max(0, slot.m[0] / f.hp);
         b.style.setProperty("--hp", String(r));
-        b.nameEl.textContent = nameOf(me, slot.i);
-        b.hpEl.textContent = `${slot.m[0]}/${f.hp}`;
         b.dataset.hp = r > 0.5 ? "high" : r > 0.2 ? "mid" : "low";
+        b.nameEl.textContent = nameOf(me, slot.i);
         b.classList.toggle("is-fainted", slot.m[0] <= 0);
-        const waiting = mine.switchIn > 0 && slot.m[0] > 0;
-        b.wait.textContent = waiting ? String(Math.ceil((mine.switchIn * TICK_MS) / 1000)) : "";
-        b.classList.toggle("is-waiting", waiting);
-        b.disabled = !canAct || waiting || slot.m[0] <= 0;
+        b.disabled = !canSwap || slot.m[0] <= 0;
+        b.classList.toggle("is-open", !b.disabled);
         const label = `${t("btSwitchTo", { name: nameOf(me, slot.i) })} · ${slot.m[0]}/${f.hp} ${t("btHp")}`;
         b.title = label;
         b.setAttribute("aria-label", label);
       });
+      if (canSwap) tip("btTipSwitch");
+
+      // Panel de respuestas
+      const phase = countdown > 0 ? "ready" : snap.phase;
+      pad.dataset.state = phase;
+      if (phase === "guess") {
+        if (!round || round.n !== snap.round.n) startRound(snap.round.n, snap.round.art, snap.round.options, snap.round.at);
+        // Online, el invitado recibe los términos poco a poco (sin saber qué dibujo es).
+        if (snap.round.terms && snap.round.terms.length > (round.terms?.length ?? 0)) round.terms = snap.round.terms;
+        const foeAns = snap.round.answered?.[foe];
+        quizFoe.textContent = foeAns ? (foeAns.correct ? t("btFoeRight") : t("btFoeWrong")) : "";
+        quizFoe.dataset.result = foeAns ? (foeAns.correct ? "right" : "wrong") : "";
+        answerBtns.forEach((b) => {
+          b.disabled = !live || round?.picked !== -1;
+        });
+      } else if (phase !== "reveal") {
+        quizTitle.textContent = phase === "pick" ? "" : t("btGetReady");
+        quizFoe.textContent = "";
+        answerBtns.forEach((b, i) => {
+          b.disabled = true;
+          b.className = "bt-answer";
+          b.nameEl.textContent = "?";
+          b.dataset.key = LETTERS[i];
+        });
+        powerFill.style.setProperty("--p", "1");
+        powerText.textContent = "";
+      }
       renderOverlay();
+    }
+
+    function setCombo(side, combo) {
+      const el = combos[side];
+      const prev = Number(el.dataset.combo || 0);
+      el.dataset.combo = String(combo);
+      el.hidden = combo < 2;
+      el.num.textContent = `×${combo}`;
+      const tier = COMBO_TIERS.filter((n) => combo >= n).length;
+      el.dataset.tier = String(tier);
+      if (combo > prev && combo >= 2) replayAnimation(el, "is-bump");
+      if (side === me) {
+        stats.best = Math.max(stats.best, combo);
+        screen.dataset.tier = String(tier);
+        const crossed = COMBO_TIERS.findIndex((n) => prev < n && combo >= n);
+        if (crossed >= 0) {
+          showBanner(t(`btComboTier${crossed + 1}`), activeFighter(me).types[0], false, "is-combo");
+          buzz([10, 30, 10]);
+        }
+      }
+    }
+
+    // ---- La silueta ---------------------------------------------------------------------
+
+    function startRound(n, art, options, atTicks = 0) {
+      round = {
+        n,
+        t0: performance.now() - Math.max(0, atTicks) * TICK_MS,
+        art,
+        options,
+        answer: -1,
+        picked: -1,
+        result: null,
+        stage: -1,
+        drawn: 0,
+        terms: null,
+      };
+      const mine = round;
+      answerBtns.forEach((b, i) => {
+        b.className = "bt-answer";
+        b.nameEl.textContent = options[i] ? pokeName(options[i]) : "";
+        b.hidden = !options[i];
+      });
+      quizTitle.textContent = t("btWho");
+      quizFoe.textContent = "";
+      silArt.hidden = true;
+      silName.textContent = "";
+      sil.dataset.state = "guess";
+      sil.hidden = false;
+      screen.classList.add("is-guess");
+      screen.classList.remove("is-reveal");
+      renderer ??= new EpicycleRenderer(silCanvas, { period: TRACE_MS / 1000, showCircles: true, loop: false, fillWhenComplete: true, padding: 0.06 });
+      renderer.setTerms([], 0);
+      if (art) loadPuzzle(dataDir, art).then((p) => {
+        if (round !== mine || !p) return;
+        mine.terms = p.terms;
+        const id = String(p.answer);
+        mine.answer = options.indexOf(id);
+        mine.stage = -1; // que el bucle pinte el tramo que toca
+      });
+      if (!raf) raf = requestAnimationFrame(frame);
+      tip("btTipGuess");
+    }
+
+    let raf = 0;
+    function frame() {
+      raf = 0;
+      if (!round || snap?.phase !== "guess") return;
+      const elapsed = performance.now() - round.t0;
+      const stage = Math.min(CIRCLES.length - 1, Math.floor(elapsed / STAGE_MS));
+      if (round.terms && (stage !== round.stage || round.terms.length !== round.drawn)) {
+        const restart = stage !== round.stage;
+        round.stage = stage;
+        round.drawn = round.terms.length;
+        if (!restart) {
+          renderer.setTerms(round.terms, CIRCLES[stage]); // llegan los que faltaban
+          renderer.play();
+          raf = requestAnimationFrame(frame);
+          return;
+        }
+        renderer.setTerms(round.terms, CIRCLES[stage]);
+        renderer.play();
+        replayAnimation(pad.querySelector(".bt-power"), "is-bump");
+      }
+      if (round.picked === -1) {
+        const p = guessPower(elapsed) / GUESS_MAX;
+        powerFill.style.setProperty("--p", p.toFixed(3));
+        powerText.textContent = `${t("btPower", { n: Math.round(p * 100) })} · ${t("btCircles", { n: circlesAt(elapsed) })}`;
+        pad.dataset.power = p > 0.7 ? "high" : p > 0.45 ? "mid" : "low";
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    function answer(i) {
+      if (!round || round.picked !== -1 || session.auto || ended || snap?.phase !== "guess" || !round.options[i]) return;
+      const ms = Math.round(performance.now() - round.t0);
+      round.picked = i;
+      session.input({ type: "answer", choice: i, ms });
+      answerBtns.forEach((b, k) => {
+        b.disabled = true;
+        b.classList.toggle("is-picked", k === i);
+      });
+      quizTitle.textContent = t("btAnswered");
+      buzz(10);
+    }
+
+    /** Lo que ha contestado cada uno (lo dice el motor). */
+    function onAnswer(e) {
+      if (e.side === me) {
+        if (round) round.result = e.correct;
+        const b = round && round.picked >= 0 ? answerBtns[round.picked] : null;
+        b?.classList.add(e.correct ? "is-right" : "is-wrong");
+        if (b) replayAnimation(b, "is-judged");
+        quizTitle.textContent = e.correct ? t("btRight") : t("btWrong");
+        if (e.correct) {
+          stats.right += 1;
+          stats.fastest = Math.min(stats.fastest, e.ms);
+        } else {
+          replayAnimation(screen, "is-buzz");
+          buzz(60);
+        }
+      } else {
+        const mark = hudEls[foe].mark;
+        mark.hidden = false;
+        mark.textContent = e.correct ? "✓" : "✗";
+        mark.dataset.result = e.correct ? "right" : "wrong";
+        replayAnimation(mark, "is-on");
+        say(e.correct ? t("btFoeRightSay", { name: players[foe]?.name ?? "" }) : t("btFoeWrongSay", { name: players[foe]?.name ?? "" }));
+      }
+    }
+
+    function revealRound(e) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      const r = round && round.n === e.round ? round : null;
+      // El dibujo entero y, encima, quién era.
+      loadPuzzle(dataDir, e.art).then((p) => {
+        if (!p || (round && round.n !== e.round)) return;
+        renderer?.setTerms(p.terms, CIRCLES.at(-1));
+        renderer?.complete();
+      });
+      silArt.src = `${dataDir}/all/art/${e.art}.webp`;
+      silArt.hidden = false;
+      silName.textContent = t("btItWas", { name: pokeName(e.id) });
+      sil.dataset.state = "reveal";
+      replayAnimation(sil, "is-revealed");
+      screen.classList.add("is-reveal");
+      answerBtns.forEach((b, i) => {
+        b.disabled = true;
+        b.classList.toggle("is-answer", i === e.answer);
+      });
+      const mineAns = e.answered?.[me];
+      if (!mineAns && !session.auto) {
+        quizTitle.textContent = t("btTooLate");
+      }
+      powerText.textContent = "";
+      if (r) r.answer = e.answer;
+      hudEls[foe].mark.hidden = true;
+    }
+
+    function endRound() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      round = null;
+      sil.hidden = true;
+      renderer?.pause();
+      screen.classList.remove("is-guess", "is-reveal");
+      hudEls[foe].mark.hidden = true;
     }
 
     // ---- Avisos sobre la arena: elegir y final ---------------------------------
@@ -337,7 +545,7 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
             .filter(({ m }) => m[0] > 0)
             .map(({ m, i }) => {
               const f = teams[me][i];
-              const b = h("button", { type: "button", class: "bt-pick" },
+              const b = h("button", { type: "button", class: "bt-pick", style: typeVar(f.types[0]) },
                 h("img", { src: `${dataDir}/${f.art}`, alt: "" }),
                 h("span", { class: "bt-pick-name", text: nameOf(me, i) }),
                 h("span", { class: "bt-pick-types" }, ...f.types.map((ty) => h("span", { class: "type-pill", style: typeVar(ty), text: typeName(ty, lang) }))),
@@ -352,7 +560,7 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
           overlay.replaceChildren(
             h("div", { class: "bt-prompt bt-prompt--pick" },
               h("p", { class: "bt-prompt-title", text: t("btPick") }),
-              h("span", { class: "bt-countdown", style: `--dur: ${snap.pickLeft * TICK_MS}ms` }),
+              h("span", { class: "bt-countdown", style: `--dur: ${snap.left * TICK_MS}ms` }),
               h("div", { class: "bt-pick-list" }, ...choices),
               h("p", { class: "bt-prompt-sub", text: t("btPickAuto") }),
             ),
@@ -371,170 +579,7 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       overlay.replaceChildren();
     }
 
-    // ---- Dial del trazo y anillo de guardia: tocar a tiempo ----------------------------
-
-    /** @type {null | {move: number, start: number, period: number, zones: number[], target: number, raf: number, el: HTMLElement, arm: SVGElement, epi: SVGElement, hint: HTMLElement, hot: boolean}} */
-    let dial = null;
-    /** @type {null | {start: number, el: HTMLElement, hint: HTMLElement, timers: number[]}} */
-    let guardRing = null;
-    const NS = "http://www.w3.org/2000/svg";
-    const arcPath = (from, to, r) => {
-      const p = (a) => `${(r * Math.sin((a * Math.PI) / 180)).toFixed(2)} ${(-r * Math.cos((a * Math.PI) / 180)).toFixed(2)}`;
-      return `M ${p(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${p(to)}`;
-    };
-    /** Grados que sigue la aguja tras la primera pasada: da otra vuelta entera (dos pasadas por la marca). */
-    const DIAL_AFTER = 360 + 40;
-
-    function openDial(move) {
-      if (dial || guardRing || session.auto || !snap || snap.phase !== "fight") return;
-      const f = teams[me][snap.sides[me].active];
-      const m = f.charged[move];
-      const cfg = DIAL[move === 0 ? "cheap" : "nuke"];
-      const target = 120 + Math.random() * 150; // en grados; la aguja sale de arriba (0)
-      const [pz, gz] = cfg.zones;
-      const svg = document.createElementNS(NS, "svg");
-      svg.setAttribute("viewBox", "-60 -60 120 120");
-      svg.setAttribute("class", "bt-dial-svg");
-      // Pista punteada: el recorrido de la aguja.
-      svg.innerHTML = `
-        <circle class="bt-dial-ring" r="44"/>
-        <circle class="bt-dial-inner" r="30"/>
-        <circle class="bt-dial-track" r="37"/>
-        <path class="bt-dial-edge" d="${arcPath(target - gz, target + gz, 44)}"/>
-        <path class="bt-dial-good" d="${arcPath(target - gz, target + gz, 44)}"/>
-        <path class="bt-dial-perfect" d="${arcPath(target - pz, target + pz, 44)}"/>
-        <g class="bt-dial-arm"><line x1="0" y1="0" x2="0" y2="-44"/><circle class="bt-dial-epi" cx="0" cy="-44" r="7"/><g class="bt-dial-epi-arm"><line x1="0" y1="-44" x2="0" y2="-51"/></g></g>
-        <circle class="bt-dial-hub" r="4"/>`;
-      const hint = h("p", { class: "bt-dial-hint", text: t("btDialHint") });
-      const el = h("div", { class: "bt-dial", style: typeVar(m.type) },
-        h("p", { class: "bt-dial-title", text: moveName(m.key, lang) }),
-        hint,
-        svg);
-      arena.append(el);
-      screen.classList.add("is-tapping");
-      moveBtns.forEach((b) => b.classList.remove("is-hinted"));
-      dial = { move, start: performance.now(), period: cfg.period, zones: cfg.zones, target, raf: 0, el, hint, hot: false, arm: svg.querySelector(".bt-dial-arm"), epi: svg.querySelector(".bt-dial-epi-arm") };
-      const spin = () => {
-        if (!dial) return;
-        const elapsed = performance.now() - dial.start;
-        const angle = (elapsed / dial.period) * 360;
-        dial.arm.setAttribute("transform", `rotate(${angle % 360})`);
-        dial.epi.setAttribute("transform", `rotate(${(-angle * 3) % 360} 0 -44)`);
-        // La marca se enciende mientras la aguja está dentro.
-        const hot = Math.min(...[0, 360].map((k) => Math.abs(angle - (dial.target + k)))) <= dial.zones[1];
-        if (hot !== dial.hot) {
-          dial.hot = hot;
-          dial.el.classList.toggle("is-hot", hot);
-          dial.hint.textContent = hot ? t("btGuardNow") : t("btDialHint");
-        }
-        if (angle > dial.target + DIAL_AFTER + dial.zones[1]) return releaseDial(0); // se pasó: fallo
-        dial.raf = requestAnimationFrame(spin);
-      };
-      spin();
-      render();
-    }
-
-    function tapDial() {
-      const angle = ((performance.now() - dial.start) / dial.period) * 360;
-      const off = Math.min(...[-360, 0, 360].map((k) => Math.abs(angle - (dial.target + k))));
-      releaseDial(off <= dial.zones[0] ? 2 : off <= dial.zones[1] ? 1 : 0);
-    }
-
-    function releaseDial(quality) {
-      if (!dial) return;
-      const { move, el } = dial;
-      // La aguja se queda quieta un momento enseñando cómo ha ido.
-      cancelAnimationFrame(dial.raf);
-      el.classList.remove("is-hot");
-      el.classList.add("is-done", `q${quality}`);
-      dial.hint.textContent = [t("btTouchMiss"), t("btTouchGood"), t("btTouchPerfect")][quality];
-      dial = null;
-      setTimeout(() => el.remove(), 420);
-      if (!guardRing) screen.classList.remove("is-tapping");
-      session.input({ type: "charged", move, quality });
-      floatText(me, [t("btTouchMiss"), t("btTouchGood"), t("btTouchPerfect")][quality], `bt-float--touch q${quality}`);
-      render();
-    }
-
-    function closeDial() {
-      if (!dial) return;
-      cancelAnimationFrame(dial.raf);
-      dial.el.remove();
-      dial = null;
-      if (!guardRing) screen.classList.remove("is-tapping");
-      render();
-    }
-
-    function openGuard() {
-      closeDial(); // su trazo llega antes: a defenderse
-      const hint = h("span", { class: "bt-guard-hint", text: t("btGuardHint") });
-      const ring = h("div", { class: "bt-guard-ring", style: `--dur: ${GUARD_MS}ms` },
-        h("span", { class: "bt-guard-target" }),
-        h("span", { class: "bt-guard-closing" }),
-        hint);
-      spots[me].append(ring);
-      screen.classList.add("is-tapping");
-      const [perfect, good] = GUARD_ZONES;
-      // El anillo cambia de color en la ventana buena (amarillo) y en la perfecta (brilla).
-      const at = (ms, fn) => setTimeout(fn, Math.max(0, ms));
-      const timers = [
-        at(GUARD_MS - good, () => {
-          ring.classList.add("is-good");
-          hint.textContent = t("btGuardNow");
-        }),
-        at(GUARD_MS - perfect, () => ring.classList.add("is-perfect")),
-        at(GUARD_MS + perfect, () => ring.classList.remove("is-perfect")),
-        at(GUARD_MS + good, () => ring.classList.replace("is-good", "is-late")),
-        // Sin tocar: no se bloquea (y no se gasta guardia).
-        at(GUARD_MS + good + 80, () => closeGuard()),
-      ];
-      guardRing = { start: performance.now(), el: ring, hint, timers };
-      if (tips && tipped.guard < 2) {
-        tipped.guard += 1;
-        say(t("btTipGuard"));
-      }
-    }
-
-    function tapGuard() {
-      const delta = performance.now() - guardRing.start - GUARD_MS;
-      const off = Math.abs(delta);
-      const quality = off <= GUARD_ZONES[0] ? 2 : off <= GUARD_ZONES[1] ? 1 : 0;
-      session.input({ type: "guard", quality });
-      const miss = delta < 0 ? t("btGuardMiss") : t("btGuardLate");
-      floatText(me, [miss, t("btGuardGood"), t("btGuardPerfect")][quality], `bt-float--touch q${quality}`);
-      closeGuard();
-    }
-
-    function closeGuard() {
-      if (!guardRing) return;
-      guardRing.timers.forEach(clearTimeout);
-      guardRing.el.remove();
-      guardRing = null;
-      if (!dial) screen.classList.remove("is-tapping");
-    }
-
-    /** Un toque (pantalla, Espacio): para el anillo de guardia o el dial. */
-    function tap() {
-      if (guardRing) tapGuard();
-      else if (dial) tapDial();
-    }
-
-    // Con el dial o el anillo a la vista, cualquier toque en la pantalla cuenta
-    // (menos los botones de arriba) y no pulsa lo que haya debajo.
-    let swallowUntil = 0;
-    screen.addEventListener("pointerdown", (e) => {
-      if (!(dial || guardRing) || (e.target instanceof Element && e.target.closest(".bt-top"))) return;
-      e.preventDefault();
-      e.stopPropagation();
-      swallowUntil = performance.now() + 700;
-      tap();
-    }, { capture: true });
-    screen.addEventListener("click", (e) => {
-      if (performance.now() < swallowUntil && !(e.target instanceof Element && e.target.closest(".bt-top"))) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    }, { capture: true });
+    // ---- Estados de espera, abandono y final ---------------------------------------------
 
     function showStatus(text, { cancel = false } = {}) {
       overlayKind = "status";
@@ -566,8 +611,7 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
 
     function showEnd() {
       ended = true;
-      closeDial();
-      closeGuard();
+      endRound();
       screen.classList.add("is-over"); // fuera los controles: el resultado tiene todo el sitio
       overlayKind = "end";
       const { winner, reason } = snap;
@@ -593,27 +637,29 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
           avatarEl(players[side]?.avatar, dataDir, "md"),
           h("span", { text: side === me ? t("btYou") : players[side]?.name ?? "" }),
           h("span", { class: "bt-end-team" }, ...teams[side].map((f, i) => {
-            const down = snap.sides[side].team[i][0] <= 0;
+            const down = (snap.sides?.[side]?.team?.[i]?.[0] ?? 1) <= 0;
             return h("img", { src: `${dataDir}/${f.art}`, alt: nameOf(side, i), class: down ? "is-down" : "" });
           })),
         );
+      const best = Math.max(stats.best, snap.sides?.[me]?.best ?? 0);
+      const right = Math.max(stats.right, snap.sides?.[me]?.right ?? 0);
       overlay.replaceChildren(
         h("div", { class: `bt-end bt-end--${result}` },
           h("p", { class: "bt-end-title", text: title }),
           h("p", { class: "bt-end-why", text: why }),
           h("div", { class: "bt-end-vs" }, trainer(me), h("span", { class: "bt-end-x", text: "VS" }), trainer(foe)),
           h("dl", { class: "bt-end-stats" },
+            h("div", {}, h("dt", { text: t("btStatsRight") }), h("dd", { class: "digits", text: String(right) })),
+            h("div", {}, h("dt", { text: t("btStatsFastest") }), h("dd", { class: "digits", text: Number.isFinite(stats.fastest) ? `${(stats.fastest / 1000).toFixed(1).replace(".", lang === "es" ? "," : ".")}s` : "—" })),
+            h("div", {}, h("dt", { text: t("btStatsCombo") }), h("dd", { class: "digits", text: `×${best}` })),
             h("div", {}, h("dt", { text: t("btStatsDamage") }), h("dd", { class: "digits", text: String(stats.dealt) })),
-            h("div", {}, h("dt", { text: t("btStatsSuper") }), h("dd", { class: "digits", text: String(stats.supers) })),
-            h("div", {}, h("dt", { text: t("btStatsPerfect") }), h("dd", { class: "digits", text: String(stats.perfect) })),
-            h("div", {}, h("dt", { text: t("btStatsBlocks") }), h("dd", { class: "digits", text: String(stats.blocks) })),
           ),
           h("div", { class: "bt-end-actions" }, ...buttons),
         ),
       );
       overlay.hidden = false;
       setTimeout(() => buttons[0]?.focus({ preventScroll: true }), 50);
-      if (result === "win") burstConfetti(overlay.firstElementChild ?? overlay, { container: dialog, count: 90 });
+      if (result === "win") burstConfetti(overlay.firstElementChild ?? overlay, { container: dialog, count: 110 });
       onEnd?.({ winner, reason, mySide: me });
     }
 
@@ -621,11 +667,12 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
 
     function floatText(side, text, cls) {
       const el = h("span", { class: `bt-float ${cls}`, text });
-      el.style.setProperty("--x", `${(Math.random() - 0.5) * 40}px`);
-      (side === me ? el.classList.add("at-me") : el.classList.add("at-foe"));
+      el.style.setProperty("--x", `${(Math.random() - 0.5) * 56}px`);
+      el.style.setProperty("--r", `${(Math.random() - 0.5) * 16}deg`);
+      el.classList.add(side === me ? "at-me" : "at-foe");
       floats.append(el);
       el.addEventListener("animationend", () => el.remove(), { once: true });
-      setTimeout(() => el.remove(), 2000);
+      setTimeout(() => el.remove(), 2200);
     }
 
     function say(text) {
@@ -633,12 +680,18 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       replayAnimation(ticker, "is-new");
     }
 
-    function showBanner(text, type, big = false, top = false) {
+    function showBanner(text, type, big = false, extra = "") {
       banner.textContent = text;
-      banner.className = `bt-banner${big ? " is-big" : ""}${top ? " is-top" : ""}`;
+      banner.className = `bt-banner${big ? " is-big" : ""}${extra ? ` ${extra}` : ""}`;
       if (type) banner.setAttribute("style", typeVar(type));
       else banner.removeAttribute("style");
       replayAnimation(banner, "is-on");
+    }
+
+    function blast(defSide, type, big) {
+      fx.setAttribute("style", typeVar(type));
+      fx.className = `bt-fx at-${defSide === me ? "me" : "foe"}${big ? " is-big" : ""}`;
+      replayAnimation(fx, "is-burst");
     }
 
     const effText = (eff) => ({ super: t("btSuper"), weak: t("btWeak"), immune: t("btImmune") })[effectivenessLabel(eff)];
@@ -647,68 +700,67 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       const atkSide = e.side;
       const defSide = 1 - (e.side ?? 0);
       switch (e.type) {
-        case "fast": {
-          const f = teams[atkSide][snap.sides[atkSide].active];
+        case "ready": {
+          endRound();
+          if (e.next) loadPuzzle(dataDir, e.next); // que esté listo cuando salga
+          showBanner(t("btRound", { n: e.round }), null, false, "is-round");
+          break;
+        }
+        case "guess": {
+          startRound(e.round, e.art, e.options, 0);
+          showBanner(t("btWho"), null, true, "is-clash");
+          buzz(25);
+          break;
+        }
+        case "answer": {
+          onAnswer(e);
+          break;
+        }
+        case "hit": {
+          const f = activeFighter(atkSide);
+          const m = f.charged[e.move];
           replayAnimation(spots[atkSide], "is-lunging");
-          replayAnimation(spots[defSide], "is-hit");
-          floatText(defSide, `-${e.dmg}`, `bt-float--dmg${e.crit ? " is-crit" : ""}`);
+          replayAnimation(spots[defSide], e.super || e.dmg > 40 ? "is-hit-big" : "is-hit");
+          blast(defSide, m.type, e.super);
+          floatText(defSide, String(e.dmg), `bt-float--dmg${e.super ? " bt-float--huge" : e.first ? " bt-float--big" : ""}${e.crit ? " is-crit" : ""}`);
+          if (e.counter) floatText(defSide, t("btCounter"), "bt-float--eff is-super");
+          else if (e.first) floatText(atkSide, t("btFirst"), "bt-float--first");
           if (e.crit) floatText(defSide, t("btCritShort"), "bt-float--crit");
           const label = effectivenessLabel(e.eff);
-          if (label === "super") floatText(defSide, t("btSuperShort"), "bt-float--super");
-          if (atkSide === me) {
-            stats.dealt += e.dmg;
-            if (e.crit) stats.crits += 1;
-            if (label === "super") stats.supers += 1;
-          }
-          spots[atkSide].style.setProperty("--type", `var(--t-${f.fast.type})`);
-          break;
-        }
-        case "chargeStart": {
-          const f = teams[atkSide][snap.sides[atkSide].active];
-          const m = f.charged[e.move];
-          const guarding = atkSide === foe && e.guardable && !session.auto && !ended;
-          // Si toca defenderse, el cartel va pequeño y arriba: que no tape el anillo.
-          showBanner(t("btUses", { name: nameOf(atkSide, snap.sides[atkSide].active), move: moveName(m.key, lang) }), m.type, !guarding, guarding);
-          say(t("btUses", { name: nameOf(atkSide, snap.sides[atkSide].active), move: moveName(m.key, lang) }));
-          if (guarding) openGuard();
-          else if (atkSide === foe && !e.guardable && !session.auto && !ended) {
-            floatText(me, t("btNoGuard"), "bt-float--touch q0");
-            say(t("btNoGuardSay"));
-          }
-          replayAnimation(spots[atkSide], "is-charging");
-          break;
-        }
-        case "charged": {
-          const f = teams[atkSide][snap.sides[atkSide].active];
-          const m = f.charged[e.move];
-          fx.setAttribute("style", typeVar(m.type));
-          fx.className = `bt-fx to-${defSide === me ? "me" : "foe"}`;
-          replayAnimation(fx, "is-burst");
-          if (defSide === me) closeGuard();
-          const defName = nameOf(defSide, snap.sides[defSide].active);
-          if (e.feint) {
-            fx.className = "bt-fx";
-            say(e.guard !== null ? t("btFeintHit", { name: defName }) : t("btFeintMiss"));
-            if (e.guard !== null) replayAnimation(spots[defSide], "is-hit");
-          } else if (e.dmg === 0 || e.guard === 1) {
-            replayAnimation(spots[defSide], "is-shielded");
-            say(e.dmg === 0 ? t("btParry", { name: defName }) : t("btBlocked", { name: defName }));
-            if (e.dmg) floatText(defSide, `-${e.dmg}`, "bt-float--dmg");
+          if (label !== "normal") floatText(defSide, label === "super" ? t("btSuperShort") : effText(e.eff), `bt-float--eff is-${label}`);
+          if (e.super) {
+            showBanner(moveName(m.key, lang).toUpperCase(), m.type, true, "is-clash");
+            replayAnimation(arena, "is-shaking-big");
+            replayAnimation(arena, "is-flash");
+            if (atkSide === me) stats.supers += 1;
+            buzz([40, 30, 90]);
           } else {
-            replayAnimation(spots[defSide], "is-hit-big");
-            replayAnimation(arena, "is-shaking");
-            floatText(defSide, `-${e.dmg}`, `bt-float--dmg bt-float--big${e.crit ? " is-crit" : ""}`);
-            const parts = [e.quality === 2 ? t("btTracePerfect") : "", e.crit ? t("btCrit") : "", effText(e.eff) ?? ""].filter(Boolean);
-            if (parts.length) say(parts.join(" "));
+            replayAnimation(arena, e.crit ? "is-shaking-big" : "is-shaking");
+            buzz(atkSide === me ? [15, 30, 25] : 40);
           }
-          if (defSide === me && e.guard !== null && e.guard > 0) stats.blocks += 1;
-          if (atkSide === me && !e.feint) {
-            if (e.quality === 2) stats.perfect += 1;
-            stats.charged += 1;
-            stats.dealt += e.dmg;
-            if (e.crit) stats.crits += 1;
-            if (effectivenessLabel(e.eff) === "super") stats.supers += 1;
+          const extra = effText(e.eff);
+          say(`${t("btUses", { name: activeName(atkSide), move: moveName(m.key, lang) })}${extra ? ` ${extra}` : ""}`);
+          if (atkSide === me) stats.dealt += e.dmg;
+          break;
+        }
+        case "comboBreak": {
+          if (e.combo >= 3) floatText(e.side, t("btComboBreak"), "bt-float--break");
+          break;
+        }
+        case "reveal": {
+          revealRound(e);
+          break;
+        }
+        case "superReady": {
+          if (atkSide === me) {
+            replayAnimation(superBtn, "is-charged");
+            say(t("btSuperReady"));
           }
+          break;
+        }
+        case "superArmed": {
+          if (atkSide === foe) say(t("btSuperFoe", { name: activeName(foe) }));
+          else say(t("btSuperArmed"));
           break;
         }
         case "faint": {
@@ -731,12 +783,9 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       const on = autoBtn.getAttribute("aria-pressed") !== "true";
       autoBtn.setAttribute("aria-pressed", String(on));
       session.setAuto(on);
-      if (on) {
-        if (overlayKind === "pick") hideOverlay();
-        closeDial();
-        closeGuard();
-      }
+      if (on && overlayKind === "pick") hideOverlay();
       say(on ? t("btAutoOn") : t("btAutoOff"));
+      render();
     });
 
     const askForfeit = () => {
@@ -746,15 +795,15 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
     flagBtn.addEventListener("click", askForfeit);
 
     const onKey = (e) => {
-      if (e.target instanceof HTMLInputElement || e.altKey || e.ctrlKey || e.metaKey) return;
-      if ((e.key === "1" || e.key === "2") && dial) tap();
-      else if (e.key === "1" || e.key === "2") moveBtns[Number(e.key) - 1].click();
-      else if (e.key === "3" || e.key === "4") benchBtns[Number(e.key) - 3].click();
-      else if (e.key.toLowerCase() === "f") feintBtn.click();
-      else if (e.key === " " && (dial || guardRing)) {
+      if (e.target instanceof HTMLInputElement || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      const key = e.key.toLowerCase();
+      const byNumber = ["1", "2", "3", "4"].indexOf(key);
+      const byLetter = ["a", "b", "c", "d"].indexOf(key);
+      if (byNumber >= 0 || byLetter >= 0) {
         e.preventDefault();
-        tap();
-      }
+        answer(byNumber >= 0 ? byNumber : byLetter);
+      } else if (key === "s") superBtn.click();
+      else if (key === "q" || key === "w") benchBtns[key === "q" ? 0 : 1].click();
     };
     const onCancel = (e) => {
       e.preventDefault(); // Esc no cierra el combate a lo loco
@@ -764,8 +813,9 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
     dialog.addEventListener("cancel", onCancel);
 
     function finish(action) {
-      closeDial();
-      closeGuard();
+      cancelAnimationFrame(raf);
+      renderer?.destroy();
+      renderer = null;
       document.removeEventListener("keydown", onKey);
       dialog.removeEventListener("cancel", onCancel);
       unsubscribe();
@@ -788,9 +838,10 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
       } else if (u.kind === "tick") {
         snap = u.snap;
         if (u.events.length && countdown > 0) countdown = 0; // empezó (otro navegador)
-        render();
+        // Primero los eventos (empiezan la ronda con su reloj), luego el estado.
         for (const e of u.events) onEvent(e);
-        if (snap.phase === "over" && !ended) setTimeout(showEnd, 900);
+        render();
+        if (snap.phase === "over" && !ended) setTimeout(showEnd, 1100);
       }
     });
 
