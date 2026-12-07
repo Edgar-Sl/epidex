@@ -57,7 +57,7 @@ donate_url = "https://ko-fi.com/epidex"           # enlace de donaciones (p. ej.
 # AdSense: tu ID de editor ("ca-pub-1234567890123456"). Pone el script de anuncios
 # automáticos, genera web/ads.txt y cambia el texto de privacidad. Vacío = sin anuncios
 # (para quitarlos: vacíalo, vuelve a generar las páginas y sube).
-adsense = ""
+adsense = "ca-pub-1445222086320152"
 
 # Aviso legal y privacidad (web/legal/ y web/es/legal/). Rellena owner y email
 # antes de publicar: en España la LSSI obliga a identificar al titular de una web
