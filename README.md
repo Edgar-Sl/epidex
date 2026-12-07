@@ -302,7 +302,7 @@ ejemplo en Cloudflare Pages conectado al repo, sin comando de build (o `rm -rf w
 `web` como carpeta de salida. `web/data/` se genera en local y se sube.
 
 El juego vive en **https://epidex.app** (comprado en Spaceship, con los DNS en Cloudflare y
-conectado como dominio propio). Quien entra por el dominio viejo, `epidex.pages.dev`, se muda
+conectado como dominio propio). Quien entra por el dominio viejo, `epidex.pages.dev` (o por `www.epidex.app`), se muda
 solo a epidex.app **con su progreso**: el del navegador no se ve de un dominio a otro, así que
 viaja en el enlace (`#mudanza=…`, como «pasar el progreso») y se une al llegar
 (`SITE.home` y `SITE.oldHosts` en [`web/js/app/config.js`](web/js/app/config.js)). Quien tiene

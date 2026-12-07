@@ -14,7 +14,7 @@ export const SITE = {
    * progreso (el de este navegador no se ve desde otro dominio).
    */
   home: "https://epidex.app",
-  oldHosts: ["epidex.pages.dev"],
+  oldHosts: ["epidex.pages.dev", "www.epidex.app"],
 };
 
 /** Textos por defecto si una colección no define su bloque `ui`. */
