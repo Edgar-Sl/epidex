@@ -144,7 +144,7 @@ def setup(args: argparse.Namespace) -> None:
     auth: dict[str, Any] = {
         "site_url": site,
         "uri_allow_list": ",".join(
-            [f"{site}**", "http://localhost:8000/**", "http://127.0.0.1:8000/**"]
+            [f"{site}**", "https://epidex.pages.dev/**", "http://localhost:8000/**", "http://127.0.0.1:8000/**"]
         ),
         "password_min_length": 6,
         "external_email_enabled": True,
@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("setup", help="Configura el proyecto de Supabase entero")
     s.add_argument("--ref", required=True, help="Id del proyecto (lo de antes de .supabase.co)")
     s.add_argument("--token", help="Personal access token (o SUPABASE_ACCESS_TOKEN)")
-    s.add_argument("--site", default="https://epidex.pages.dev/", help="URL pública del juego")
+    s.add_argument("--site", default="https://epidex.app/", help="URL pública del juego")
     s.add_argument("--google-id", help="Client ID de OAuth de Google")
     s.add_argument("--google-secret", help="Client secret de OAuth de Google")
     args = parser.parse_args(argv)

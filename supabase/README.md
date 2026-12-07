@@ -80,7 +80,8 @@ En [console.cloud.google.com](https://console.cloud.google.com):
    `openid`), así no hace falta verificación de Google. Pásala a **En producción**
    (si no, solo podrán entrar los usuarios de prueba).
 3. *Clientes > Crear cliente* > **Aplicación web**:
-   - Orígenes de JavaScript autorizados: `https://epidex.pages.dev`
+   - Orígenes de JavaScript autorizados: `https://epidex.app` (y `https://epidex.pages.dev`,
+     que manda a epidex.app con el progreso)
    - URI de redireccionamiento autorizado: `https://<REF>.supabase.co/auth/v1/callback`
 4. Copia el **ID de cliente** y el **secreto**.
 
@@ -92,7 +93,7 @@ En [console.cloud.google.com](https://console.cloud.google.com):
 ```
 
 Crea las tablas y las funciones, sube el calendario, configura las URLs de vuelta
-(`https://epidex.pages.dev/**` y `localhost:8000`) y Google, y escribe la URL y la clave
+(`https://epidex.app/**`, `https://epidex.pages.dev/**` y `localhost:8000`) y Google, y escribe la URL y la clave
 pública en `web/js/app/account-config.js`. Después solo falta commit + push.
 
 <details>
@@ -100,8 +101,8 @@ pública en `web/js/app/account-config.js`. Después solo falta commit + push.
 
 1. SQL Editor: pega y ejecuta `supabase/schema.sql`; después `supabase/daily_answers.sql`
    (generado con `python -m pipeline.supabase seed`).
-2. Authentication > URL Configuration: *Site URL* `https://epidex.pages.dev/`, *Redirect URLs*
-   `https://epidex.pages.dev/**` y `http://localhost:8000/**`.
+2. Authentication > URL Configuration: *Site URL* `https://epidex.app/`, *Redirect URLs*
+   `https://epidex.app/**`, `https://epidex.pages.dev/**` y `http://localhost:8000/**`.
 3. Authentication > Sign In / Providers > Google: activa y pega el ID y el secreto.
 4. Project Settings > API: copia la *Project URL* y la clave *anon public* (o *publishable*)
    en `web/js/app/account-config.js`.

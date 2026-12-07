@@ -27,6 +27,8 @@ import { LANG, LOCALE, setupLanguage, t } from "./app/i18n.js";
 import {
   clearProgressHash,
   importProgress,
+  movedProgressInHash,
+  moveToHome,
   progressInHash,
   progressLink,
 } from "./app/progress.js";
@@ -151,7 +153,7 @@ function setupBattle() {
   byId("home-battle").addEventListener("click", open("fight"));
   byId("home-rank").addEventListener("click", open("rank"));
   byId("result-battle").addEventListener("click", open("fight"));
-  // Enlace directo: epidex.pages.dev/#combate (o #ranking).
+  // Enlace directo: epidex.app/#combate (o #ranking).
   const fromHash = { "#combate": "fight", "#battle": "fight", "#ranking": "rank" }[window.location.hash];
   if (fromHash) open(fromHash)();
 }
@@ -244,6 +246,17 @@ function setupSync() {
 
 /** Si se ha abierto un enlace con progreso, se une antes de arrancar. */
 async function syncFromLink() {
+  const moved = movedProgressInHash();
+  if (moved) {
+    // Viene del dominio viejo: es su propio progreso, se une sin preguntar.
+    clearProgressHash();
+    try {
+      await importProgress(moved);
+    } catch {
+      toast(t("syncError"), { tone: "error" });
+    }
+    return;
+  }
   const code = progressInHash();
   if (!code) return;
   clearProgressHash();
@@ -535,4 +548,6 @@ async function boot() {
   friendFromLink();
 }
 
-if (!setupLanguage()) boot();
+moveToHome(SITE).then((leaving) => {
+  if (!leaving && !setupLanguage()) boot();
+});

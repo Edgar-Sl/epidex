@@ -12,6 +12,8 @@ import { SYNC_VERSION, isSyncedKey, mergeProgress } from "../core/sync.js";
 
 const PREFIX = "epidex:v1:"; // el de app/storage.js
 const HASH_KEY = "progreso";
+/** Igual, pero al mudarse de dominio: se une sin preguntar (es su propio progreso). */
+const MOVE_KEY = "mudanza";
 
 /** Todo el progreso guardado en este navegador: {"gen1:game": {...}, ...}. */
 export function readProgress(storage = window.localStorage) {
@@ -66,7 +68,7 @@ export async function encodeProgress(progress) {
 
 /** Código (o enlace entero) -> progreso. Lanza un error si no es válido. */
 export async function decodeProgress(input) {
-  const code = String(input).trim().split(`${HASH_KEY}=`).at(-1).trim();
+  const code = String(input).trim().split(new RegExp(`(?:${HASH_KEY}|${MOVE_KEY})=`)).at(-1).trim();
   const [format, payload] = [code.slice(0, 2), code.slice(2)];
   let bytes = fromBase64Url(payload);
   if (format === "1.") bytes = await pipe(bytes, new DecompressionStream("deflate-raw"));
@@ -88,6 +90,29 @@ export async function progressLink() {
 export function progressInHash() {
   const hash = window.location.hash.slice(1);
   return hash.startsWith(`${HASH_KEY}=`) ? hash : null;
+}
+
+/** Progreso traído al mudarse de dominio (#mudanza=…), o null. */
+export function movedProgressInHash() {
+  const hash = window.location.hash.slice(1);
+  return hash.startsWith(`${MOVE_KEY}=`) ? hash : null;
+}
+
+/**
+ * Si la página se ha abierto en un dominio viejo, manda al nuevo con el
+ * progreso de este navegador en el enlace. Devuelve true si se va.
+ * @param {{home: string, oldHosts: string[]}} site
+ */
+export async function moveToHome(site, location = window.location, storage = window.localStorage) {
+  if (!site.home || !site.oldHosts?.includes(location.hostname)) return false;
+  const url = new URL(location.pathname + location.search, site.home);
+  const progress = readProgress(storage);
+  // Un enlace de progreso que ya traía se respeta; si no, va el de aquí (si hay).
+  if (location.hash.startsWith(`#${HASH_KEY}=`)) url.hash = location.hash;
+  else if (Object.keys(progress).length) url.hash = `${MOVE_KEY}=${await encodeProgress(progress)}`;
+  else url.hash = location.hash;
+  location.replace(url.toString());
+  return true;
 }
 
 /** Quita el código de la barra de direcciones (sin recargar). */

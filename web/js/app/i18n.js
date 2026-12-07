@@ -923,7 +923,8 @@ export function setupLanguage() {
   if (wanted && wanted !== LANG && LANG === "en") {
     const target = [...links].find((a) => a.dataset.lang === wanted);
     if (target) {
-      window.location.replace(target.href);
+      // Conserva el # (progreso traído en el enlace, #combate...).
+      window.location.replace(target.href.split("#")[0] + window.location.hash);
       return true;
     }
   }

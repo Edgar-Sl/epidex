@@ -301,6 +301,13 @@ Es una web estática: se publica `web/` **sin `web/dev/`** (demos que enseñan l
 ejemplo en Cloudflare Pages conectado al repo, sin comando de build (o `rm -rf web/dev`) y con
 `web` como carpeta de salida. `web/data/` se genera en local y se sube.
 
+El juego vive en **https://epidex.app** (comprado en Spaceship, con los DNS en Cloudflare y
+conectado como dominio propio). Quien entra por el dominio viejo, `epidex.pages.dev`, se muda
+solo a epidex.app **con su progreso**: el del navegador no se ve de un dominio a otro, así que
+viaja en el enlace (`#mudanza=…`, como «pasar el progreso») y se une al llegar
+(`SITE.home` y `SITE.oldHosts` en [`web/js/app/config.js`](web/js/app/config.js)). Quien tiene
+cuenta solo tiene que volver a entrar.
+
 Antes de publicar:
 
 - Rellena `[site.legal]` en `config.toml` (titular y correo; `build` avisa si faltan).
