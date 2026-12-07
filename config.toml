@@ -52,7 +52,7 @@ name = "Epidex"
 url = "https://epidex.pages.dev/"               # dominio con "/" final, p. ej. "https://epidex.app/". Vacío = aún sin dominio
 languages = ["en", "es"]  # el primero va en la raíz; el resto en /<idioma>/
 template = "site/page.html"
-goatcounter = ""          # código de GoatCounter (analítica sin cookies). Vacío = sin analítica
+goatcounter = "epidex"        # código de GoatCounter (analítica sin cookies). Vacío = sin analítica
 donate_url = "https://ko-fi.com/epidex"           # enlace de donaciones (p. ej. "https://ko-fi.com/usuario"). Vacío = sin «Apoya al creador»
 # AdSense: tu ID de editor ("ca-pub-1234567890123456"). Pone el script de anuncios
 # automáticos, genera web/ads.txt y cambia el texto de privacidad. Vacío = sin anuncios
