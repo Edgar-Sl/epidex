@@ -133,6 +133,6 @@ def test_huecos_de_anuncios_solo_con_bloques(tmp_path):
     assert (
         'data-ad-slot="222"' in out["ads_bottom"] and 'data-label="Publicidad"' in out["ads_bottom"]
     )
-    assert out["ads_push"].count(".push({})") == 3
+    assert ".push({})" in out["ads_push"] and "getClientRects" in out["ads_push"]
     malo = SiteSettings.from_config({"adsense": "pub-1234567890123456", "ad_slot_side": "abc"})
     assert ad_slots(malo, texts)["ads_rails"] == ""

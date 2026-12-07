@@ -60,8 +60,8 @@ donate_url = "https://ko-fi.com/epidex"           # enlace de donaciones (p. ej.
 adsense = "ca-pub-1445222086320152"
 # Bloques de anuncios gráficos (AdSense > Anuncios > Por bloque de anuncios), solo el número
 # de data-ad-slot. Vacío = ese hueco no sale. Los anuncios automáticos, desactivados en AdSense.
-ad_slot_side = ""            # vertical, a los lados (pantallas anchas)
-ad_slot_bottom = ""          # horizontal, bajo la Pokédex
+ad_slot_side = "9977254211"          # vertical, a los lados (pantallas anchas)
+ad_slot_bottom = "8019681428"        # horizontal, bajo la Pokédex
 
 # Aviso legal y privacidad (web/legal/ y web/es/legal/). Rellena owner y email
 # antes de publicar: en España la LSSI obliga a identificar al titular de una web

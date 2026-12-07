@@ -190,8 +190,14 @@ def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
         out["ads_bottom"] = f'<aside class="ad-bottom" data-label="{label}">{unit}</aside>'
         units += 1
     if units:
-        pushes = "".join("(adsbygoogle = window.adsbygoogle || []).push({});" for _ in range(units))
-        out["ads_push"] = f"<script>{pushes}</script>"
+        # Solo se piden los huecos que se ven (en móvil los laterales están ocultos).
+        # push({}) rellena el siguiente <ins> vacío en orden: el de abajo va antes.
+        out["ads_push"] = (
+            "<script>document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {"
+            "if (ins.getClientRects().length) "
+            "(window.adsbygoogle = window.adsbygoogle || []).push({});"
+            "});</script>"
+        )
     return out
 
 
