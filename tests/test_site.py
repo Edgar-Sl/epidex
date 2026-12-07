@@ -112,3 +112,27 @@ def test_adsense_script_ads_txt_y_privacidad(tmp_path):
     build_site(template, web, SiteSettings(languages=("en", "es")))
     assert "adsbygoogle" not in (web / "index.html").read_text(encoding="utf-8")
     assert not (web / "ads.txt").exists()
+
+
+def test_huecos_de_anuncios_solo_con_bloques(tmp_path):
+    from pipeline.site import SiteSettings, ad_slots
+
+    texts = {"ad_label": "Publicidad"}
+    sin = SiteSettings.from_config({"adsense": "pub-1234567890123456"})
+    assert ad_slots(sin, texts) == {"ads_rails": "", "ads_bottom": "", "ads_push": ""}
+    con = SiteSettings.from_config(
+        {
+            "adsense": "pub-1234567890123456",
+            "ad_slot_side": "111",
+            "ad_slot_bottom": " 222 ",
+            "ad_slot_x": "a",
+        }
+    )
+    out = ad_slots(con, texts)
+    assert out["ads_rails"].count('data-ad-slot="111"') == 2
+    assert (
+        'data-ad-slot="222"' in out["ads_bottom"] and 'data-label="Publicidad"' in out["ads_bottom"]
+    )
+    assert out["ads_push"].count(".push({})") == 3
+    malo = SiteSettings.from_config({"adsense": "pub-1234567890123456", "ad_slot_side": "abc"})
+    assert ad_slots(malo, texts)["ads_rails"] == ""

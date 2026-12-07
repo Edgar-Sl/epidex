@@ -80,7 +80,8 @@
     "battle": "Battle",
     "battle_sub": "Team & rivals",
     "ranking": "Ranking",
-    "battle_title": "Pokémon battle"
+    "battle_title": "Pokémon battle",
+    "ad_label": "Advertisement"
   },
   "es": {
     "locale": "es_ES",
@@ -162,6 +163,7 @@
     "battle": "Combate",
     "battle_sub": "Equipo y retos",
     "ranking": "Ranking",
-    "battle_title": "Combate Pokémon"
+    "battle_title": "Combate Pokémon",
+    "ad_label": "Publicidad"
   }
 }

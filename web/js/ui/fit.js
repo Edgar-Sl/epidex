@@ -20,8 +20,10 @@ export function fitToViewport(element, after = () => {}) {
   const fit = () => {
     element.style.zoom = "";
     if (query.matches) {
+      // Sitio para los anuncios de los lados, si los hay (css: --rail-space).
+      const rails = parseFloat(getComputedStyle(document.body).getPropertyValue("--rail-space")) || 0;
       const scale = Math.min(
-        (window.innerWidth - MARGIN_X) / element.offsetWidth,
+        (window.innerWidth - MARGIN_X - rails) / element.offsetWidth,
         (window.innerHeight - MARGIN_Y) / element.offsetHeight,
       );
       element.style.zoom = String(Math.min(1.8, Math.max(0.7, scale)).toFixed(3));

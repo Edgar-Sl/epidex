@@ -69,6 +69,8 @@ class SiteSettings:
     goatcounter: str = ""  # código de GoatCounter (analítica sin cookies); vacío = sin analítica
     donate_url: str = ""  # enlace de donaciones (Ko-fi...); vacío = sin bloque «Apoya al creador»
     adsense: str = ""  # ID de editor de AdSense ("ca-pub-…"); vacío = sin anuncios
+    ad_slot_side: str = ""  # bloque vertical de los lados (escritorio); vacío = sin él
+    ad_slot_bottom: str = ""  # bloque horizontal bajo la Pokédex; vacío = sin él
     legal: LegalSettings = field(default_factory=LegalSettings)
 
     @classmethod
@@ -81,6 +83,8 @@ class SiteSettings:
             goatcounter=str(raw.get("goatcounter", "")),
             donate_url=str(raw.get("donate_url", "")),
             adsense=_adsense_id(str(raw.get("adsense", ""))),
+            ad_slot_side=_ad_slot(raw.get("ad_slot_side", "")),
+            ad_slot_bottom=_ad_slot(raw.get("ad_slot_bottom", "")),
             legal=LegalSettings.from_config(raw.get("legal", {})),
         )
 
@@ -139,8 +143,64 @@ def _adsense_id(value: str) -> str:
     return value
 
 
+def _ad_slot(value: Any) -> str:
+    """Número de un bloque de anuncios (``data-ad-slot``); vacío si no lo es."""
+    value = str(value).strip()
+    if value and not value.isdigit():
+        logger.warning("[site] ad_slot_* debe ser el número del bloque (data-ad-slot): se ignora.")
+        return ""
+    return value
+
+
+def _ad_unit(site: SiteSettings, slot: str, style: str, extra: str = "") -> str:
+    return (
+        f'<ins class="adsbygoogle" style="{style}" data-ad-client="{site.adsense}" '
+        f'data-ad-slot="{slot}"{extra}></ins>'
+    )
+
+
+def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
+    """Huecos fijos para anuncios: nunca tapan el juego.
+
+    - ``ads_rails``: uno vertical a cada lado, solo en pantallas anchas (la Pokédex
+      se encoge para dejarles sitio, ver ``ui/fit.js``).
+    - ``ads_bottom``: uno horizontal bajo la Pokédex, al hacer scroll.
+
+    Si Google no tiene anuncio que poner, el hueco se esconde (CSS).
+    """
+    out = {"ads_rails": "", "ads_bottom": "", "ads_push": ""}
+    if not site.adsense:
+        return out
+    label = html.escape(texts.get("ad_label", "Ad"))
+    units = 0
+    if site.ad_slot_side:
+        unit = _ad_unit(site, site.ad_slot_side, "display:inline-block;width:160px;height:600px")
+        out["ads_rails"] = "".join(
+            f'<aside class="ad-rail ad-rail-{side}" data-label="{label}">{unit}</aside>'
+            for side in ("left", "right")
+        )
+        units += 2
+    if site.ad_slot_bottom:
+        unit = _ad_unit(
+            site,
+            site.ad_slot_bottom,
+            "display:block",
+            ' data-ad-format="horizontal" data-full-width-responsive="true"',
+        )
+        out["ads_bottom"] = f'<aside class="ad-bottom" data-label="{label}">{unit}</aside>'
+        units += 1
+    if units:
+        pushes = "".join("(adsbygoogle = window.adsbygoogle || []).push({});" for _ in range(units))
+        out["ads_push"] = f"<script>{pushes}</script>"
+    return out
+
+
 def adsense_tag(site: SiteSettings) -> str:
-    """Script de AdSense (anuncios automáticos; dónde salen se elige en AdSense) o nada."""
+    """Script de AdSense, o nada.
+
+    Los anuncios van en huecos fijos (``ad_slots``); los automáticos conviene
+    tenerlos desactivados en AdSense (el ancla y la viñeta tapan el juego).
+    """
     if not site.adsense:
         return ""
     return (
@@ -292,6 +352,7 @@ def render_page(
         "lang_switch": switch,
         "json_ld": json_ld(site, lang, texts),
         "analytics": analytics_tag(site) + adsense_tag(site),
+        **ad_slots(site, texts),
         "boot": boot_script(site, lang),
         "modulepreload": "\n  ".join(
             f'<link rel="modulepreload" href="{html.escape(m)}">' for m in modules or []
