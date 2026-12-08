@@ -6,7 +6,8 @@
  * cómodo que en un monitor de 27". En móvil no hace falta (ya ocupa el ancho).
  */
 
-const DESKTOP = "(min-width: 900px) and (min-height: 540px)";
+// Con ratón, siempre el aparato entero (aunque la ventana sea baja o haya zoom).
+const DESKTOP = "(min-width: 900px) and (min-height: 540px), (min-width: 900px) and (hover: hover) and (pointer: fine)";
 const MARGIN_X = 48;
 const MARGIN_Y = 56;
 
@@ -26,7 +27,7 @@ export function fitToViewport(element, after = () => {}) {
         (window.innerWidth - MARGIN_X - rails) / element.offsetWidth,
         (window.innerHeight - MARGIN_Y) / element.offsetHeight,
       );
-      element.style.zoom = String(Math.min(1.8, Math.max(0.7, scale)).toFixed(3));
+      element.style.zoom = String(Math.min(1.8, Math.max(0.5, scale)).toFixed(3));
     }
     after();
   };

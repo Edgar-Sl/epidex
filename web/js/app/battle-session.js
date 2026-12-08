@@ -1,7 +1,7 @@
 /**
  * Sesiones de combate: lo que une el motor (core/battle.js) con quien juega.
  *
- *   LocalSession  contra la máquina (entrenamiento o el equipo de un amigo).
+ *   LocalSession  contra la máquina (entrenamiento).
  *   HostSession   online, el anfitrión: ejecuta el motor, recibe los inputs del
  *                 rival por el canal del combate y le manda cada turno.
  *   GuestSession  online, el invitado: manda sus inputs y pinta lo que llega.
@@ -11,7 +11,7 @@
  *   {kind: "start", in: ms}                       cuenta atrás antes del primer turno
  *   {kind: "tick", snap, events}                  cada turno (snapshot() del motor)
  *   {kind: "aborted", reason: "no-show" | "network"}  el combate no llega a empezar
- * y reciben las decisiones del jugador con input({type: "answer", choice, ms}...),
+ * y reciben las decisiones del jugador con input({type: "guess", id, ms}...),
  * siempre de su lado (mySide).
  *
  * Online, el anfitrión no le manda al invitado qué dibujo es (con su id se
@@ -20,7 +20,7 @@
  */
 
 import { aiInputs } from "../core/battle-ai.js";
-import { TICK_MS, circlesAt, createBattle, snapshot, step } from "../core/battle.js";
+import { TICK_MS, circlesOf, createBattle, snapshot, step } from "../core/battle.js";
 import { SITE } from "./config.js";
 
 /** Términos de Fourier de cada dibujo (data/all/puzzles/<art>.json), con caché. */
@@ -42,13 +42,13 @@ function loadTerms(art) {
 function forGuest(state, snap, events) {
   loadTerms(state.round.next?.art);
   const round = { ...snap.round, art: "", next: "" };
-  if (snap.phase === "guess") {
+  if (snap.round.stage >= 0) {
     loadTerms(state.round.art);
     const terms = termsCache.get(state.round.art);
-    if (terms) round.terms = terms.slice(0, circlesAt(snap.round.at * TICK_MS) + 1);
+    if (terms) round.terms = terms.slice(0, circlesOf(snap.round.stage) + 1);
   }
   const clean = events.map((e) => {
-    if (e.type === "guess") return { ...e, art: "" };
+    if (e.type === "stage") return { ...e, art: "" };
     if (e.type === "ready") return { ...e, next: "" };
     return e;
   });
@@ -60,17 +60,18 @@ const COUNTDOWN_MS = 3200;
 const PEER_TIMEOUT_MS = 12000;
 /** Online: si el rival no aparece en este tiempo, no hay combate. */
 const NO_SHOW_MS = 30000;
-const VALID = new Set(["answer", "super", "switch", "forfeit"]);
+const VALID = new Set(["guess", "pass", "choice", "forfeit"]);
 
 /** Solo lo que el motor entiende, con números donde tocan. */
 function cleanInput(raw, side) {
   if (!raw || !VALID.has(raw.type)) return null;
   const input = { side, type: raw.type };
-  if (raw.type === "answer") {
-    input.choice = Math.max(0, Math.min(3, Number(raw.choice) | 0));
-    input.ms = Math.max(0, Math.min(30000, Math.round(Number(raw.ms) || 0)));
+  if (raw.type === "guess") {
+    input.id = String(raw.id ?? "").slice(0, 4);
+    if (!/^\d{1,4}$/.test(input.id)) return null;
   }
-  if (raw.type === "switch") input.index = Math.max(0, Math.min(5, Number(raw.index) || 0));
+  if (raw.type === "choice") input.choice = Math.max(0, Math.min(3, Number(raw.choice) | 0));
+  if (raw.type === "guess" || raw.type === "choice") input.ms = Math.max(0, Math.min(60000, Math.round(Number(raw.ms) || 0)));
   return input;
 }
 
@@ -102,11 +103,11 @@ class Session {
 /** Motor que corre en este navegador (contra la máquina o como anfitrión). */
 class EngineSession extends Session {
   /**
-   * @param {{teams: any[][], seed: number, pool?: any[], mySide?: 0 | 1}} o
+   * @param {{seed: number, pool: any[], mySide?: 0 | 1}} o
    */
-  constructor({ teams, seed, pool, mySide = 0 }) {
+  constructor({ seed, pool, mySide = 0 }) {
     super(mySide);
-    this.state = createBattle({ teams, seed, pool });
+    this.state = createBattle({ seed, pool });
     this.queue = [];
     this.timer = 0;
     this.startedAt = 0;
@@ -185,9 +186,9 @@ class EngineSession extends Session {
 
 /** Contra la máquina. Se para si la pestaña se oculta (no se pierde por despistarse). */
 export class LocalSession extends EngineSession {
-  /** @param {{teams: any[][], seed: number, pool?: any[], level?: "easy" | "normal" | "hard"}} o */
-  constructor({ teams, seed, pool, level = "normal" }) {
-    super({ teams, seed, pool, mySide: 0 });
+  /** @param {{seed: number, pool: any[], level?: "easy" | "normal" | "hard"}} o */
+  constructor({ seed, pool, level = "normal" }) {
+    super({ seed, pool, mySide: 0 });
     this.level = level;
     this.onVisibility = () => this.pause(document.visibilityState === "hidden");
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -210,10 +211,10 @@ export class LocalSession extends EngineSession {
 /** Online, anfitrión (p1, lado 0). */
 export class HostSession extends EngineSession {
   /**
-   * @param {{teams: any[][], seed: number, pool?: any[], battleId: string, openChannel: typeof import("./battle-api.js").openChannel}} o
+   * @param {{seed: number, pool: any[], battleId: string, openChannel: typeof import("./battle-api.js").openChannel}} o
    */
-  constructor({ teams, seed, pool, battleId, openChannel }) {
-    super({ teams, seed, pool, mySide: 0 });
+  constructor({ seed, pool, battleId, openChannel }) {
+    super({ seed, pool, mySide: 0 });
     this.battleId = battleId;
     this.openChannel = openChannel;
     this.remote = [];
@@ -253,7 +254,7 @@ export class HostSession extends EngineSession {
         clearTimeout(this.noShow);
         this.channel?.send("start", { in: COUNTDOWN_MS });
         this.begin(COUNTDOWN_MS);
-        // Que vea la arena (sus Pokémon y los míos) durante la cuenta atrás.
+        // Que vea la arena durante la cuenta atrás.
         this.channel?.send("tick", forGuest(this.state, snapshot(this.state), []));
       } else {
         this.channel?.send("start", { in: 0 });

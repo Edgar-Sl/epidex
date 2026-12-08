@@ -1,84 +1,62 @@
 /**
- * Motor del "Duelo de siluetas" (puro, sin DOM ni red).
+ * Motor del "Duelo de epiciclos" (puro, sin DOM ni red).
  *
- * El combate va por rondas. Cada ronda:
- *  1. Preparados (READY_TICKS): se puede cambiar de Pokémon y armar el Súper.
- *  2. Silueta (hasta GUESS_MS): a los dos os sale a la vez el dibujo de
- *     epiciclos de un Pokémon al azar, que gana círculos cada STAGE_MS (como
- *     en el juego diario), y cuatro nombres. Cada uno contesta una vez:
- *     - Acierto: tu Pokémon ataca al momento. Cuanto antes, más fuerte; el
- *       primero en acertar pega un poco más y, si el rival ha fallado, más aún
- *       (contraataque). Los aciertos seguidos suben el combo.
- *     - Fallo: no atacas y rompes el combo.
- *     La ronda acaba cuando los dos han contestado o se acaba el tiempo.
- *  3. Respuesta (REVEAL_TICKS): se ve el dibujo entero y quién era.
- *  - Tus Pokémon cuentan: el tipo de su ataque contra los del rival, sus
- *    estadísticas (poco, para que gane quien sabe) y cambiar entre rondas.
- *  - Súper: se llena acertando y recibiendo daño. Armado, tu siguiente acierto
- *    lanza tu ataque más fuerte.
- *  - Gana quien debilita a los tres del rival. Si se acaba el tiempo, quien
- *    tenga más Pokémon en pie (y, si empatan, más PS en porcentaje).
+ * Es el juego diario, pero a dos. Cada uno tiene HP puntos de vida. Cada ronda
+ * sale un Pokémon al azar dibujado con epiciclos y se juega por pasos, con los
+ * mismos círculos que el diario (CIRCLES):
+ *  1. Preparados (READY_TICKS).
+ *  2. Paso k (hasta STAGE_TICKS): el dibujo con CIRCLES[k] círculos. Cada uno
+ *     tiene UN intento: escribe un Pokémon o pasa. El paso acaba en cuanto los
+ *     dos han respondido (o se acaba el tiempo).
+ *  3. Resultado del paso (RESULT_TICKS): se ve lo que ha dicho cada uno. Quien
+ *     acierta ataca: cuanto antes (menos círculos), más daño (DAMAGE[k]); si
+ *     aciertan los dos, pegan los dos y el más rápido suma FAST_BONUS.
+ *     Si alguien ha acertado, se destapa; si no, siguiente paso (más círculos).
+ *  4. Si nadie lo saca con el último dibujo: cuatro opciones (OPTIONS_TICKS).
+ *     Acertar quita OPTION_DAMAGE.
+ *  5. Respuesta (REVEAL_TICKS): el dibujo entero y quién era.
+ *  Gana quien deja al otro sin vida. Si los dos caen a la vez, quien tenga más
+ *  (o empate). Tras MAX_ROUNDS rondas, gana quien tenga más vida.
  *
  * Las decisiones entran como "inputs" en step(): el mismo motor sirve contra
  * la máquina (battle-ai.js) y online (el anfitrión ejecuta el motor y el
  * invitado le manda sus inputs). Misma semilla y mismos inputs: mismo combate.
- * El tiempo de respuesta lo mide la pantalla de cada jugador (su reloj, sin la
- * red de por medio) y viaja en el input; el motor solo lo acota.
+ * El tiempo de cada respuesta lo mide la pantalla de cada jugador (sin la red de
+ * por medio) y viaja en el input; el motor solo lo acota.
  *
- * Inputs: {side: 0|1, type: "answer", choice: 0..3, ms}   (ms desde que salió la silueta)
- *         {side, type: "super"}                            (armar el Súper)
- *         {side, type: "switch", index: 0..2}
+ * Inputs: {side: 0|1, type: "guess", id: "025", ms}   (ms desde que salió el paso)
+ *         {side, type: "pass"}
+ *         {side, type: "choice", choice: 0..3, ms}     (en las opciones)
  *         {side, type: "forfeit"}
  */
 
-import { effectiveness } from "./battle-data.js";
-
 export const TICK_MS = 250;
 const ms = (n) => Math.round(n / TICK_MS);
-/** Preparados entre rondas. */
-export const READY_TICKS = ms(2000);
-/** Círculos del dibujo en cada tramo de la ronda y lo que dura cada tramo. */
-export const CIRCLES = [4, 6, 9, 13, 18, 26, 40];
-export const STAGE_MS = 1400;
-export const GUESS_MS = STAGE_MS * CIRCLES.length;
-export const GUESS_TICKS = ms(GUESS_MS);
+/** Círculos de cada paso (los del juego diario). */
+export const CIRCLES = [6, 10, 16, 24, 40, 64];
+/** Daño de un acierto en cada paso, y con las opciones. */
+export const DAMAGE = [40, 34, 28, 22, 16, 12];
+export const OPTION_DAMAGE = 8;
+/** Si aciertan los dos en el mismo paso, el más rápido suma esto. */
+export const FAST_BONUS = 5;
+export const HP = 100;
+export const MAX_ROUNDS = 12;
+/** Tiempo para pensar en cada paso (acaba antes si responden los dos). */
+export const STAGE_MS = 20000;
+export const STAGE_TICKS = ms(STAGE_MS);
+export const OPTIONS_MS = 10000;
+export const OPTIONS_TICKS = ms(OPTIONS_MS);
+export const READY_TICKS = ms(2500);
+export const RESULT_TICKS = ms(1750);
+export const REVEAL_TICKS = ms(3000);
 /** Margen para las respuestas que llegan tarde por la red. */
 export const GRACE_TICKS = 3;
 /** Lo más que se cree a un jugador que dice haber contestado antes de lo que ve el motor. */
 export const LAG_MS = 1000;
-/** Ver la respuesta antes de la siguiente ronda. */
-export const REVEAL_TICKS = ms(2000);
-/** Para elegir el siguiente Pokémon tras un KO (6 s). */
-export const PICK_TICKS = ms(6000);
-/** Tiempo de combate (sin contar las elecciones): 4 minutos. */
-export const TIME_LIMIT = ms(240000);
-/** Opciones de cada silueta. */
+/** Opciones del final. */
 export const OPTIONS = 4;
-/** No repetir silueta hasta pasadas estas rondas. */
-const RECENT = 30;
-
-/** Potencia del ataque según lo rápido del acierto: de MIN (al final) a MAX (al momento). */
-export const GUESS_MIN = 30;
-export const GUESS_MAX = 85;
-/** Primero en acertar y contraataque (acertar cuando el rival ha fallado). */
-export const FIRST_BONUS = 1.15;
-export const COUNTER_BONUS = 1.3;
-/** Cada acierto seguido suma esto al multiplicador (hasta COMBO_CAP). */
-export const COMBO_STEP = 0.1;
-export const COMBO_CAP = 5;
-/** Súper: escala del ataque devastador. */
-export const SUPER_SCALE = 0.85;
-export const SUPER_MAX = 100;
-/** Súper por acierto y por recibir daño (por PS máximos). */
-export const SUPER_GAIN = 30;
-export const SUPER_FROM_DAMAGE = 40;
-export const DAMAGE_SPREAD = 0.08;
-export const CRIT_CHANCE = 1 / 10;
-export const CRIT_MULT = 1.5;
-export const STAB = 1.2;
-export const DAMAGE_BONUS = 1.15;
-/** Cuánto pesa el ataque contra la defensa (1: como en los juegos). Menos: decide más saber. */
-export const STAT_WEIGHT = 0.3;
+/** No repetir Pokémon hasta pasadas estas rondas. */
+const RECENT = 40;
 
 /** Generador pseudoaleatorio con semilla (mulberry32). Devuelve [número, nuevo estado]. */
 export function nextRandom(seed) {
@@ -95,120 +73,61 @@ function random(state) {
 }
 
 /**
- * Daño de un ataque (sin aleatoriedad: el crítico se decide fuera).
- * @param {import("./battle-data.js").Fighter} attacker
- * @param {{type: string, power: number}} move
- * @param {import("./battle-data.js").Fighter} defender
- * @param {boolean} [crit]
- */
-export function damage(attacker, move, defender, crit = false) {
-  const stab = attacker.types.includes(move.type) ? STAB : 1;
-  const eff = effectiveness(move.type, defender.types);
-  const raw = 0.5 * move.power * (attacker.atk / defender.def) ** STAT_WEIGHT * stab * eff * DAMAGE_BONUS * (crit ? CRIT_MULT : 1);
-  return { dmg: Math.floor(raw) + 1, eff };
-}
-
-/** Multiplicador del combo. */
-export const comboMult = (combo) => 1 + Math.min(combo, COMBO_CAP) * COMBO_STEP;
-
-/** Círculos que se ven a los `elapsed` ms de la ronda. */
-export const circlesAt = (elapsed) => CIRCLES[Math.max(0, Math.min(CIRCLES.length - 1, Math.floor(elapsed / STAGE_MS)))];
-
-/** Potencia de un acierto a los `elapsed` ms. */
-export const guessPower = (elapsed) => GUESS_MIN + (GUESS_MAX - GUESS_MIN) * Math.max(0, Math.min(1, 1 - elapsed / GUESS_MS));
-
-/**
- * Siluetas posibles a partir de data/battle.json: {id, art (= id del puzzle en all/), types}.
+ * Pokémon posibles a partir de data/battle.json: {id, art (= id del puzzle en all/), types}.
  * @param {Map<string, any[]>} index
  */
 export const duelPool = (index) => [...index].map(([id, row]) => ({ id, art: row[2], types: row[0] }));
 
+/** @typedef {{id: string, art: string, types: string[]}} PoolEntry */
+/** @typedef {{id: string | null, correct: boolean, ms: number, pass?: boolean}} Reply */
+
 /**
- * @param {{teams: import("./battle-data.js").Fighter[][], seed?: number, pool?: {id: string, art: string, types: string[]}[]}} options
+ * @param {{pool: PoolEntry[], seed?: number}} options
  */
-export function createBattle({ teams, seed = 1, pool }) {
-  if (teams.length !== 2 || teams.some((t) => !t.length)) throw new Error("Hacen falta dos equipos");
-  // Sin lista (pruebas): las siluetas de los propios equipos.
-  const own = new Map();
-  for (const f of teams.flat()) own.set(f.id, { id: f.id, art: f.art.replace(/^all\/art\/|\.webp$/g, ""), types: f.types });
+export function createBattle({ pool, seed = 1 }) {
+  if (!pool?.length) throw new Error("Hacen falta Pokémon");
   const state = {
     tick: 0,
-    clock: 0,
     seed: seed | 0,
-    /** @type {"ready" | "guess" | "reveal" | "pick" | "over"} */
+    /** @type {"ready" | "stage" | "result" | "options" | "reveal" | "over"} */
     phase: "ready",
     /** Turno en que acaba la fase actual. */
     until: READY_TICKS,
-    teams,
-    pool: pool?.length ? pool : [...own.values()],
-    sides: teams.map((team) => ({
-      team: team.map((f) => ({ hp: f.hp })),
-      active: 0,
-      combo: 0,
-      best: 0,
-      right: 0,
-      super: 0,
-      armed: false,
-      /** ¿Ya ha cambiado en esta preparación? */
-      switched: false,
-    })),
+    pool,
+    sides: [0, 1].map(() => ({ hp: HP, right: 0, dealt: 0, best: -1, fastest: 0 })),
     round: {
       n: 1,
+      /** Turno en que empezó el paso (o las opciones). */
       start: 0,
-      /** Silueta de la ronda: el Pokémon, su dibujo, las opciones (ids) y cuál es la buena. */
+      /** Paso actual (índice de CIRCLES); CIRCLES.length = opciones. */
+      stage: 0,
       id: "",
       art: "",
       options: /** @type {string[]} */ ([]),
-      answer: 0,
-      /** Lo que ha contestado cada lado: null o {correct, ms}. */
-      answered: /** @type {({correct: boolean, ms: number} | null)[]} */ ([null, null]),
-      /** La siguiente silueta (se elige antes, para ir cargando el dibujo). */
+      answer: -1,
+      /** Lo que ha respondido cada lado en este paso. */
+      replies: /** @type {(Reply | null)[]} */ ([null, null]),
+      /** ¿Alguien ha acertado ya en esta ronda? */
+      solved: false,
       next: /** @type {any} */ (null),
       recent: /** @type {string[]} */ ([]),
     },
-    picks: [false, false],
     /** @type {0 | 1 | null} */
     winner: null,
-    /** @type {"ko" | "time" | "forfeit" | null} */
+    /** @type {"ko" | "rounds" | "forfeit" | null} */
     reason: null,
   };
   rollNext(state);
   return state;
 }
 
-/** El Pokémon en combate de un lado: {fighter, mon}. */
-export function activeOf(state, side) {
-  const s = state.sides[side];
-  return { fighter: state.teams[side][s.active], mon: s.team[s.active] };
-}
-
-const alive = (state, side) => state.sides[side].team.filter((m) => m.hp > 0).length;
-
-/** ¿Puede cambiar ahora a `index`? (al prepararse, una vez; o al elegir tras un KO). */
-export function canSwitch(state, side, index) {
-  const s = state.sides[side];
-  const target = s.team[index];
-  if (!target || target.hp <= 0 || index === s.active) return false;
-  if (state.phase === "pick") return state.picks[side];
-  return state.phase === "ready" && !s.switched;
-}
-
-/** ¿Puede armar el Súper? */
-export function canSuper(state, side) {
-  const s = state.sides[side];
-  return s.super >= SUPER_MAX && !s.armed && state.phase !== "over" && state.phase !== "pick";
-}
-
-/** Milisegundos de silueta que lleva la ronda (según el motor). */
-export const guessElapsed = (state) => (state.phase === "guess" ? (state.tick - state.round.start) * TICK_MS : -1);
-
-/** Elige la silueta de la próxima ronda y sus opciones. */
+/** Elige el Pokémon de la próxima ronda y sus opciones (por si hacen falta). */
 function rollNext(state) {
   const r = state.round;
   const pool = state.pool;
   const pickIndex = () => Math.floor(random(state) * pool.length);
   let target = pool[pickIndex()];
-  for (let i = 0; i < 20 && r.recent.includes(target.id); i++) target = pool[pickIndex()];
+  for (let i = 0; i < 30 && r.recent.includes(target.id); i++) target = pool[pickIndex()];
   const options = [target.id];
   // Una opción del mismo tipo (más difícil), el resto al azar.
   const sameType = pool.filter((p) => p.id !== target.id && p.types[0] === target.types[0]);
@@ -225,6 +144,16 @@ function rollNext(state) {
   r.recent = [...r.recent, target.id].slice(-RECENT);
 }
 
+/** ¿Estamos en las opciones? */
+export const inOptions = (state) => state.round.stage >= CIRCLES.length;
+
+/** Círculos del paso `stage` (en las opciones, todos). */
+export const circlesOf = (stage) => CIRCLES[Math.min(stage, CIRCLES.length - 1)];
+
+/** Milisegundos que lleva el paso (o las opciones), según el motor. */
+export const stageElapsed = (state) =>
+  state.phase === "stage" || state.phase === "options" ? (state.tick - state.round.start) * TICK_MS : -1;
+
 function end(state, winner, reason, events) {
   state.phase = "over";
   state.winner = winner;
@@ -232,177 +161,132 @@ function end(state, winner, reason, events) {
   events.push({ type: "end", winner, reason });
 }
 
-function gainSuper(state, side, amount, events) {
-  const s = state.sides[side];
-  const before = s.super;
-  s.super = Math.min(SUPER_MAX, s.super + amount);
-  if (before < SUPER_MAX && s.super >= SUPER_MAX) events.push({ type: "superReady", side });
-}
-
-/** Daño a `defSide` (y el Súper que gana por recibirlo). */
-function hurt(state, defSide, dmg, events) {
-  const def = activeOf(state, defSide);
-  const real = Math.min(def.mon.hp, dmg);
-  def.mon.hp = Math.max(0, def.mon.hp - dmg);
-  gainSuper(state, defSide, (real / def.fighter.hp) * SUPER_FROM_DAMAGE, events);
-  return def.mon.hp;
-}
-
-/** Tras la ronda: KOs, fin del combate o a elegir el siguiente. Devuelve true si hay que parar. */
-function checkFaints(state, events) {
-  const down = [0, 1].filter((side) => activeOf(state, side).mon.hp <= 0);
-  if (!down.length) return false;
-  for (const side of down) {
-    events.push({ type: "faint", side, index: state.sides[side].active });
-    state.sides[side].combo = 0;
-  }
-  const out = [0, 1].map((side) => alive(state, side) === 0);
-  if (out[0] || out[1]) {
-    end(state, out[0] && out[1] ? null : out[0] ? 1 : 0, "ko", events);
-    return true;
-  }
-  state.phase = "pick";
-  state.picks = [0, 1].map((side) => down.includes(side));
-  state.until = state.tick + PICK_TICKS;
-  events.push({ type: "pick", sides: down });
-  return true;
-}
-
 function startReady(state, events) {
   state.phase = "ready";
   state.until = state.tick + READY_TICKS;
-  for (const s of state.sides) s.switched = false;
   events.push({ type: "ready", round: state.round.n, next: state.round.next.art });
 }
 
-function startGuess(state, events) {
+function startStage(state, stage, events) {
+  const r = state.round;
+  r.stage = stage;
+  r.start = state.tick;
+  r.replies = [null, null];
+  if (stage >= CIRCLES.length) {
+    state.phase = "options";
+    state.until = state.tick + OPTIONS_TICKS + GRACE_TICKS;
+    events.push({ type: "options", round: r.n, options: [...r.options] });
+  } else {
+    state.phase = "stage";
+    state.until = state.tick + STAGE_TICKS + GRACE_TICKS;
+    events.push({ type: "stage", round: r.n, stage, circles: CIRCLES[stage], art: r.art });
+  }
+}
+
+function startRound(state, events) {
   const r = state.round;
   const next = r.next;
-  state.phase = "guess";
-  r.start = state.tick;
   r.id = next.id;
   r.art = next.art;
   r.options = next.options;
   r.answer = next.answer;
-  r.answered = [null, null];
-  state.until = state.tick + GUESS_TICKS + GRACE_TICKS;
-  events.push({ type: "guess", round: r.n, art: r.art, options: [...r.options] });
+  r.solved = false;
+  startStage(state, 0, events);
 }
 
-/** Fin de la silueta: los que no han contestado pierden el combo y se ve quién era. */
+/** Fin del paso: se ve lo que ha dicho cada uno y pegan los que han acertado. */
+function resolveStage(state, events) {
+  const r = state.round;
+  const options = inOptions(state);
+  const replies = r.replies.map((a) => a ?? { id: null, correct: false, ms: 0, pass: true });
+  const right = [0, 1].filter((side) => replies[side].correct);
+  const hits = [];
+  for (const side of right) {
+    let dmg = options ? OPTION_DAMAGE : DAMAGE[r.stage];
+    const fast = right.length === 2 && replies[side].ms < replies[1 - side].ms;
+    if (fast) dmg += FAST_BONUS;
+    const s = state.sides[side];
+    const foe = state.sides[1 - side];
+    foe.hp = Math.max(0, foe.hp - dmg);
+    s.right += 1;
+    s.dealt += dmg;
+    if (!options && (s.best < 0 || r.stage < s.best)) s.best = r.stage;
+    if (!s.fastest || replies[side].ms < s.fastest) s.fastest = replies[side].ms;
+    hits.push({ side, dmg, fast, hp: foe.hp });
+  }
+  r.solved = right.length > 0;
+  state.phase = "result";
+  state.until = state.tick + RESULT_TICKS;
+  events.push({
+    type: "result",
+    round: r.n,
+    stage: r.stage,
+    options,
+    // Lo que ha dicho cada uno (con su nombre: ya no hay nada que esconder).
+    replies: replies.map((a) => ({ id: a.id, correct: a.correct, pass: Boolean(a.pass), ms: a.ms })),
+    hits,
+  });
+}
+
 function startReveal(state, events) {
   const r = state.round;
-  for (const side of [0, 1]) {
-    if (r.answered[side]) continue;
-    const s = state.sides[side];
-    if (s.combo >= 2) events.push({ type: "comboBreak", side, combo: s.combo });
-    s.combo = 0;
-  }
   state.phase = "reveal";
   state.until = state.tick + REVEAL_TICKS;
-  events.push({ type: "reveal", round: r.n, id: r.id, art: r.art, answer: r.answer, answered: r.answered.map((a) => a && { ...a }) });
+  events.push({ type: "reveal", round: r.n, id: r.id, art: r.art, answer: r.answer, solved: r.solved });
   r.n += 1;
   rollNext(state);
 }
 
-function applyAnswer(state, side, choice, reported, events) {
-  const r = state.round;
-  if (state.phase !== "guess" || r.answered[side] || !Number.isInteger(choice) || choice < 0 || choice >= r.options.length) return;
-  const seen = (state.tick - r.start) * TICK_MS;
-  const at = Number.isFinite(reported) ? Math.max(Math.max(0, seen - LAG_MS), Math.min(seen, reported)) : seen;
-  const correct = choice === r.answer;
-  const other = r.answered[1 - side];
-  r.answered[side] = { correct, ms: at };
-  const s = state.sides[side];
-  if (!correct) {
-    if (s.combo >= 2) events.push({ type: "comboBreak", side, combo: s.combo });
-    s.combo = 0;
-    events.push({ type: "answer", side, correct, ms: at });
-    return;
+/** Tras la respuesta: ¿se acaba el combate? */
+function checkEnd(state, events) {
+  const [a, b] = state.sides.map((s) => s.hp);
+  const byHp = a === b ? null : a > b ? 0 : 1;
+  if (a <= 0 || b <= 0) {
+    end(state, byHp, "ko", events);
+    return true;
   }
-  const first = !other?.correct;
-  const counter = Boolean(other && !other.correct);
-  events.push({ type: "answer", side, correct, ms: at, first });
-  const atk = activeOf(state, side);
-  const def = activeOf(state, 1 - side);
-  if (def.mon.hp <= 0) return;
-  const isSuper = s.armed;
-  const move = atk.fighter.charged[isSuper ? 1 : 0];
-  const quick = guessPower(at);
-  // El Súper también premia la rapidez, pero menos (entre el 70 % y el 100 %).
-  const power = isSuper ? move.power * SUPER_SCALE * (0.7 + (0.3 * (quick - GUESS_MIN)) / (GUESS_MAX - GUESS_MIN)) : quick;
-  const crit = random(state) < CRIT_CHANCE;
-  const spread = 1 + (random(state) * 2 - 1) * DAMAGE_SPREAD;
-  const mult = comboMult(s.combo) * (first ? FIRST_BONUS : 1) * (counter ? COUNTER_BONUS : 1);
-  const hit = damage(atk.fighter, { type: move.type, power }, def.fighter, crit);
-  const dmg = Math.max(1, Math.round(hit.dmg * mult * spread));
-  s.combo += 1;
-  s.best = Math.max(s.best, s.combo);
-  s.right += 1;
-  if (isSuper) {
-    s.armed = false;
-    s.super = 0;
+  if (state.round.n > MAX_ROUNDS) {
+    end(state, byHp, "rounds", events);
+    return true;
   }
-  const hp = hurt(state, 1 - side, dmg, events);
-  if (!isSuper) gainSuper(state, side, SUPER_GAIN, events);
-  events.push({ type: "hit", side, move: isSuper ? 1 : 0, super: isSuper, dmg, eff: hit.eff, crit, first, counter, combo: s.combo, hp, ms: at });
+  return false;
 }
 
-function doSwitch(state, side, index, events) {
-  const s = state.sides[side];
-  s.active = index;
-  s.switched = true;
-  events.push({ type: "switch", side, index, forced: state.phase === "pick" });
+function reply(state, side, value, reported, events) {
+  const r = state.round;
+  const seen = (state.tick - r.start) * TICK_MS;
+  const at = Number.isFinite(reported) ? Math.max(Math.max(0, seen - LAG_MS), Math.min(seen, reported)) : seen;
+  r.replies[side] = { ...value, ms: at };
+  events.push({ type: "replied", side });
 }
 
 function applyInput(state, input, events) {
   const side = input?.side;
   if (side !== 0 && side !== 1) return;
+  const r = state.round;
   switch (input.type) {
     case "forfeit":
       if (state.phase !== "over") end(state, 1 - side, "forfeit", events);
       return;
-    case "answer":
-      applyAnswer(state, side, Number(input.choice), Number(input.ms), events);
+    case "guess": {
+      if (state.phase !== "stage" || r.replies[side]) return;
+      const id = String(input.id ?? "");
+      if (!/^\d{1,4}$/.test(id)) return;
+      reply(state, side, { id, correct: id === r.id }, Number(input.ms), events);
       return;
-    case "super":
-      if (canSuper(state, side)) {
-        state.sides[side].armed = true;
-        events.push({ type: "superArmed", side });
-      }
+    }
+    case "pass":
+      if ((state.phase !== "stage" && state.phase !== "options") || r.replies[side]) return;
+      reply(state, side, { id: null, correct: false, pass: true }, NaN, events);
       return;
-    case "switch": {
-      const index = Number(input.index);
-      if (!canSwitch(state, side, index)) return;
-      doSwitch(state, side, index, events);
-      if (state.phase === "pick") {
-        state.picks[side] = false;
-        if (!state.picks[0] && !state.picks[1]) startReady(state, events);
-      }
+    case "choice": {
+      const choice = Number(input.choice);
+      if (state.phase !== "options" || r.replies[side] || !Number.isInteger(choice) || choice < 0 || choice >= r.options.length) return;
+      reply(state, side, { id: r.options[choice], correct: choice === r.answer }, Number(input.ms), events);
       return;
     }
     default:
   }
-}
-
-/** Tras un KO, el que no ha elegido a tiempo saca al primero que quede. */
-function finishPicks(state, events) {
-  for (const side of [0, 1]) {
-    if (!state.picks[side]) continue;
-    const next = state.sides[side].team.findIndex((m) => m.hp > 0);
-    doSwitch(state, side, next, events);
-    state.picks[side] = false;
-  }
-  startReady(state, events);
-}
-
-function timeUp(state, events) {
-  const score = (side) => {
-    const team = state.sides[side].team;
-    return alive(state, side) * 1000 + team.reduce((sum, m, i) => sum + m.hp / state.teams[side][i].hp, 0);
-  };
-  const [a, b] = [score(0), score(1)];
-  end(state, Math.abs(a - b) < 1e-9 ? null : a > b ? 0 : 1, "time", events);
 }
 
 /**
@@ -415,110 +299,91 @@ export function step(state, inputs = []) {
   const events = [];
   if (state.phase === "over") return events;
   state.tick += 1;
-  if (state.phase !== "pick") state.clock += 1;
 
   for (const input of inputs) {
     applyInput(state, input, events);
     if (state.phase === "over") return events;
   }
 
+  const r = state.round;
   switch (state.phase) {
     case "ready":
-      if (state.tick >= state.until) startGuess(state, events);
+      if (state.tick >= state.until) startRound(state, events);
       break;
-    case "guess": {
-      const r = state.round;
-      // Se acaba al contestar los dos, al acabarse el tiempo o si alguien cae.
-      const ko = [0, 1].some((side) => activeOf(state, side).mon.hp <= 0);
-      if ((r.answered[0] && r.answered[1]) || ko || state.tick >= state.until) startReveal(state, events);
+    case "stage":
+    case "options":
+      if ((r.replies[0] && r.replies[1]) || state.tick >= state.until) resolveStage(state, events);
       break;
-    }
+    case "result":
+      if (state.tick < state.until) break;
+      if (r.solved || inOptions(state)) startReveal(state, events);
+      else startStage(state, r.stage + 1, events);
+      break;
     case "reveal":
-      if (state.tick >= state.until && !checkFaints(state, events)) startReady(state, events);
-      break;
-    case "pick":
-      if (state.tick >= state.until) finishPicks(state, events);
+      if (state.tick >= state.until && !checkEnd(state, events)) startReady(state, events);
       break;
     default:
   }
-  // El tiempo no corta una silueta a medias: se mira entre rondas.
-  if (state.phase !== "over" && state.phase !== "pick" && state.phase !== "guess" && state.clock >= TIME_LIMIT) timeUp(state, events);
   return events;
 }
 
 /**
- * Lo que se ve del combate (para pintarlo o mandarlo por la red): pequeño, sin
- * los datos fijos de los equipos y sin la respuesta hasta que se destapa.
+ * Lo que se ve del combate (para pintarlo o mandarlo por la red): pequeño y sin
+ * la respuesta hasta que se destapa (el dibujo, `art`, solo lo usa este
+ * navegador; al invitado online se le quita, ver app/battle-session.js).
  */
 export function snapshot(state) {
   const r = state.round;
-  const guessing = state.phase === "guess";
+  const playing = state.phase === "stage" || state.phase === "options" || state.phase === "result";
   return {
     tick: state.tick,
     phase: state.phase,
     left: Math.max(0, state.until - state.tick),
-    timeLeft: Math.max(0, TIME_LIMIT - state.clock),
     round: {
       n: state.phase === "reveal" ? r.n - 1 : r.n,
-      art: guessing ? r.art : "",
-      options: guessing ? [...r.options] : [],
-      at: guessing ? state.tick - r.start : -1,
-      answered: guessing ? r.answered.map((a) => (a ? { correct: a.correct } : null)) : [null, null],
+      stage: playing ? r.stage : -1,
+      art: playing ? r.art : "",
+      options: state.phase === "options" || (state.phase === "result" && inOptions(state)) ? [...r.options] : [],
+      at: state.phase === "stage" || state.phase === "options" ? state.tick - r.start : -1,
+      // Durante el paso solo se sabe si el otro ya ha respondido, no qué.
+      replied: r.replies.map(Boolean),
       next: r.next?.art ?? "",
     },
-    sides: state.sides.map((s) => ({
-      active: s.active,
-      combo: s.combo,
-      best: s.best,
-      right: s.right,
-      super: Math.round(s.super),
-      armed: s.armed,
-      switched: s.switched,
-      team: s.team.map((m) => [m.hp]),
-    })),
-    picks: state.phase === "pick" ? [...state.picks] : [false, false],
+    sides: state.sides.map((s) => ({ hp: s.hp, right: s.right, dealt: s.dealt, best: s.best, fastest: s.fastest })),
     winner: state.winner,
     reason: state.reason,
   };
 }
 
 /**
- * Estado aproximado a partir de un snapshot y los equipos: lo justo para que la
- * máquina decida (modo Auto del invitado online, que no ejecuta el motor).
- * @param {number} [answer] La opción buena, si la pantalla la sabe (-1 si no).
+ * Estado aproximado a partir de un snapshot: lo justo para que la máquina decida
+ * (modo Auto del invitado online, que no ejecuta el motor).
+ * @param {string} [answerId] El Pokémon de la ronda, si la pantalla lo sabe ("" si no).
+ * @param {PoolEntry[]} [pool]
  */
-export function stateFromSnap(snap, teams, answer = -1) {
-  const r = snap.round ?? { n: 1, art: "", options: [], at: -1, answered: [null, null] };
+export function stateFromSnap(snap, answerId = "", pool = []) {
+  const r = snap.round ?? { n: 1, stage: 0, art: "", options: [], at: -1, replied: [false, false] };
+  const options = r.options ?? [];
   return {
     tick: snap.tick,
-    clock: TIME_LIMIT - snap.timeLeft,
     seed: 0,
     phase: snap.phase,
     until: snap.tick + (snap.left ?? 0),
-    teams,
-    pool: [],
-    sides: snap.sides.map((s) => ({
-      team: s.team.map(([hp]) => ({ hp })),
-      active: s.active,
-      combo: s.combo ?? 0,
-      best: s.best ?? 0,
-      right: s.right ?? 0,
-      super: s.super ?? 0,
-      armed: Boolean(s.armed),
-      switched: Boolean(s.switched),
-    })),
+    pool,
+    sides: snap.sides.map((s) => ({ ...s })),
     round: {
       n: r.n,
       start: snap.tick - Math.max(0, r.at),
-      id: "",
+      stage: r.stage,
+      id: answerId,
       art: r.art,
-      options: r.options ?? [],
-      answer,
-      answered: (r.answered ?? [null, null]).map((a) => (a ? { correct: a.correct, ms: 0 } : null)),
+      options,
+      answer: answerId ? options.indexOf(answerId) : -1,
+      replies: (r.replied ?? [false, false]).map((x) => (x ? { id: null, correct: false, ms: 0 } : null)),
+      solved: false,
       next: null,
       recent: [],
     },
-    picks: snap.picks,
     winner: snap.winner,
     reason: snap.reason,
   };

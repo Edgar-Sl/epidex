@@ -468,13 +468,7 @@ export function createFriendsView({ dialog, body, t, dataDir, locale, getCollect
             button({ class: "big-btn" }, [icon("i-swords"), t("btChallenge")], () => {
               dialog.close();
               onBattle(friend, "live");
-            }),
-            friend.team?.length
-              ? button({ class: "big-btn big-btn--quiet" }, t("btVsTeam"), () => {
-                  dialog.close();
-                  onBattle(friend, "team");
-                })
-              : "")
+            }))
         : "",
       h("p", { class: "acct-section-title", text: t("frGiftTitle") }),
       h("p", { class: "acct-text", text: giftText }),

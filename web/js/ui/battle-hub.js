@@ -1,11 +1,9 @@
 /**
- * "Combate": tu equipo, contra quién combatir y el ranking.
+ * "Combate": contra quién combatir y el ranking.
  *
- *   Combatir  entrenamiento contra la máquina (fácil, normal, difícil), buscar
- *             rival online al azar y tus amigos: retarlos en directo o luchar
- *             contra su equipo (lo lleva la máquina) si no están.
- *   Equipo    elige 3 de los Pokémon que has capturado (o de los de siempre).
- *   Ranking   capturados, racha y combates ganados, entre amigos o de todos.
+ *   Combatir  entrenamiento contra la máquina (fácil, normal, difícil), EpiBot,
+ *             buscar rival online al azar y retar a tus amigos en directo.
+ *   Ranking   capturados y liga, entre amigos o de todos.
  *
  * También avisa de los retos que te llegan (watch()) y mantiene tu "en línea".
  * Se carga la primera vez que hace falta (import dinámico desde main.js).
@@ -15,16 +13,17 @@ import * as api from "../app/battle-api.js";
 import { GuestSession, HostSession, LocalSession } from "../app/battle-session.js";
 import * as cloud from "../app/cloud.js";
 import { friendsOverview } from "../app/friends-api.js";
-import { TEAM_SIZE, moveName, typeName } from "../core/battle-data.js";
-import { BOT_AVATAR, BOT_MAX_LEVEL, availableIds, botTeam, cleanTeam, cpuTeam, defaultTeam, fightersOf, teamCp } from "../core/battle-team.js";
 import { duelPool } from "../core/battle.js";
 import { TIERS, tierOf } from "../core/league.js";
 import { avatarEl } from "./account-view.js";
 import { createBattleView } from "./battle-view.js";
 import { h } from "./dom.js";
 
-const typeVar = (type) => `--type: var(--t-${type})`;
 const LEVELS = ["easy", "normal", "hard"];
+/** EpiBot, el amigo de práctica que tiene todo el mundo: cada victoria lo sube un nivel. */
+const BOT_AVATAR = "pk:all/art/d683f72071.webp"; // Porygon
+const BOT_MAX_LEVEL = 6;
+const BOT_LEVELS = ["easy", "easy", "normal", "normal", "hard", "hard"];
 const RANK_KINDS = ["caught", "league"];
 const INVITE_MS = 110000;
 
@@ -58,24 +57,18 @@ const errCode = (e) => e?.code ?? "";
  * @param {"es" | "en"} o.lang
  * @param {string} o.dataDir
  * @param {(m: string, opts?: object) => void} o.toast
- * @param {() => any} o.getDex
  * @param {() => void} o.openAccount
  */
-export function createBattleHub({ dialog, body, battleDialog, battleRoot, inviteDialog, inviteBody, t, lang, dataDir, toast, getDex, openAccount }) {
+export function createBattleHub({ dialog, body, battleDialog, battleRoot, inviteDialog, inviteBody, t, lang, dataDir, toast, openAccount }) {
   const view = createBattleView({ dialog: battleDialog, root: battleRoot, t, lang, dataDir });
 
-  /** @type {"fight" | "team" | "rank"} */
+  /** @type {"fight" | "rank"} */
   let tab = "fight";
-  let data = null; // {index, names}
+  let data = null; // {index, names, answers}
   let loadError = false;
-  let team = [];
-  let available = [];
   let serverChecked = false;
-  let saveTimer = 0;
   let friends = null;
   let friendsError = false;
-  let filter = "";
-  let sort = "cp";
   let rankKind = "caught";
   /** Editando el @usuario (en la pestaña Ranking). */
   let editingUser = false;
@@ -94,14 +87,13 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   const nameOf = (id) => data?.names.get(id) ?? `#${id}`;
   const me = () => ({ name: cloud.state.profile?.name ?? t("btYou"), avatar: cloud.state.profile?.avatar ?? null });
 
-  // ---- Datos y equipo -------------------------------------------------------------
+  // ---- Datos -----------------------------------------------------------------------
 
   async function ensureData() {
     if (data) return data;
     try {
       data = await api.loadBattleData();
       loadError = false;
-      refreshAvailable();
     } catch (error) {
       console.warn("Sin datos de combate:", error);
       loadError = true;
@@ -109,55 +101,19 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     return data;
   }
 
-  function refreshAvailable() {
-    if (!data) return;
-    available = availableIds(getDex(), data.index);
-    const saved = cleanTeam(team.length ? team : api.readLocalTeam(), available);
-    team = saved.length ? saved : defaultTeam(available, data.index);
-  }
-
-  /** Con cuenta: el equipo del servidor manda (puede venir de otro dispositivo). */
-  async function syncServerTeam() {
-    if (!signedIn() || serverChecked || !data) return;
+  /** Con cuenta: si sales en el ranking global (lo guarda el servidor). */
+  async function syncServerProfile() {
+    if (!signedIn() || serverChecked) return;
     try {
       const profile = await api.serverProfile();
       serverChecked = true;
       ranked = profile?.ranked ?? true;
-      const server = cleanTeam(profile?.team, available);
-      if (server.length) {
-        team = server;
-        api.writeLocalTeam(team);
-      } else if (team.length) {
-        await api.saveServerTeam(team);
-      }
     } catch (error) {
-      console.warn("No se pudo leer el equipo:", error);
+      console.warn("No se pudo leer el perfil:", error);
     }
   }
 
-  function setTeam(next) {
-    team = next;
-    api.writeLocalTeam(team);
-    if (signedIn() && team.length) {
-      clearTimeout(saveTimer);
-      saveTimer = window.setTimeout(() => {
-        api.saveServerTeam(team).catch((error) => {
-          console.warn(error);
-          toast(t("btTeamSaveError"), { tone: "error" });
-        });
-      }, 700);
-    }
-    render();
-  }
-
-  /** Antes de combatir online: tu equipo guardado en el servidor tal cual. */
-  async function pushTeamNow() {
-    clearTimeout(saveTimer);
-    if (team.length) await api.saveServerTeam(team);
-  }
-
-  const myFighters = () => fightersOf(team, data.index, data.cup);
-  /** Siluetas del Duelo: todos los Pokémon con dibujo. */
+  /** Pokémon del Duelo: todos los que tienen dibujo (menos los del diario que vienen). */
   let poolCache = null;
   const pool = () => (poolCache ??= duelPool(data.index).filter((p) => !data.upcoming?.has(p.art)));
 
@@ -166,7 +122,6 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   function header() {
     const tabs = [
       ["fight", t("btTabFight")],
-      ["team", t("btTabTeam")],
       ["rank", t("btTabRank")],
     ];
     return [
@@ -197,39 +152,11 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
 
   // ---- Combatir -------------------------------------------------------------------------
 
-  function teamStrip() {
-    const fighters = myFighters();
-    return button({ class: "bh-strip", title: t("btEditTeam") }, [
-      h("span", { class: "bh-strip-mons" }, ...fighters.map((f) => h("img", { src: `${dataDir}/${f.art}`, alt: nameOf(f.id) }))),
-      h("span", { class: "bh-strip-text" },
-        h("span", { class: "bh-strip-kicker", text: t("btYourTeam") }),
-        h("strong", { class: "digits", text: `${t("btCp")} ${teamCp(fighters)}` })),
-      h("span", { class: "bh-strip-cta", text: t("btEdit") }),
-    ], () => go("team"));
-  }
-
   /** Las reglas, en corto (plegadas). */
   function howTo() {
     return h("details", { class: "bh-howto" },
       h("summary", { text: t("btHowTo") }),
-      h("ul", {}, ...["Guess", "Speed", "Combo", "Super", "Switch", "Fair"].map((k) => h("li", {}, h("strong", { text: t(`btHow${k}Title`) }), " ", t(`btHow${k}`)))));
-  }
-
-  /** Copa del día: el Pokémon de ayer inspira a los de su tipo. */
-  function cupCard() {
-    const cup = data.cup;
-    if (!cup || !data.index.has(cup.id)) return "";
-    const [f] = fightersOf([cup.id], data.index, null);
-    const types = cup.types.map((ty) => typeName(ty, lang)).join(" / ");
-    const mine = myFighters().filter((x) => x.inspired);
-    return h("section", { class: "bh-card bh-cup", style: typeVar(cup.types[0]) },
-      h("img", { class: "bh-cup-art", src: `${dataDir}/${f.art}`, alt: "" }),
-      h("div", { class: "bh-cup-text" },
-        h("p", { class: "bh-cup-kicker", text: t("btCupKicker") }),
-        h("h3", { text: t("btCupTitle", { name: nameOf(cup.id) }) }),
-        h("p", { text: t("btCupText", { types, name: nameOf(cup.id) }) }),
-        h("p", { class: "bh-cup-mine", text: mine.length ? t("btCupMine", { n: mine.length }) : t("btCupNone") })),
-    );
+      h("ul", {}, ...["Draw", "Guess", "Damage", "Options", "Win"].map((k) => h("li", {}, h("strong", { text: t(`btHow${k}Title`) }), " ", t(`btHow${k}`)))));
   }
 
   function trainingCard() {
@@ -298,7 +225,6 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   }
 
   function friendRow(f) {
-    const teamIds = (f.team ?? []).filter((id) => data.index.has(id));
     const isWaiting = waiting?.friend.id === f.id;
     const sub = [f.online ? t("btOnlineNow") : t("btOffline"), t("btWins", { n: f.wins ?? 0 })].join(" · ");
     const actions = isWaiting
@@ -307,16 +233,12 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
           h("span", { class: "bh-wait-text", text: t("btWaitingShort") }),
           button({ class: "text-btn" }, t("btCancel"), cancelWaiting))
       : h("div", { class: "bh-friend-actions" },
-          button({ class: `bh-mini-btn${f.online ? " is-primary" : ""}`, disabled: Boolean(waiting) || searching !== null, title: t("btChallengeTitle", { name: f.name }) }, t("btChallenge"), () => challenge(f)),
-          teamIds.length
-            ? button({ class: "bh-mini-btn", title: t("btVsTeamTitle", { name: f.name }) }, t("btVsTeam"), () => playTeam(f))
-            : "");
+          button({ class: `bh-mini-btn${f.online ? " is-primary" : ""}`, disabled: Boolean(waiting) || searching !== null, title: t("btChallengeTitle", { name: f.name }) }, t("btChallenge"), () => challenge(f)));
     return h("li", { class: "bh-friend" },
       h("span", { class: `bh-friend-avatar${f.online ? " is-online" : ""}` }, avatarEl(f.avatar, dataDir, "sm")),
       h("span", { class: "bh-friend-text" },
         h("strong", { text: f.name }),
-        h("span", { class: "bh-friend-sub", text: sub }),
-        teamIds.length ? h("span", { class: "bh-friend-team" }, ...teamIds.map((id) => h("img", { src: `${dataDir}/${fightersOf([id], data.index, data.cup)[0].art}`, alt: nameOf(id), title: nameOf(id) }))) : ""),
+        h("span", { class: "bh-friend-sub", text: sub })),
       actions,
     );
   }
@@ -324,39 +246,25 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   // ---- EpiBot: el amigo de práctica de todo el mundo --------------------------
 
   const botLevel = () => Math.min(BOT_MAX_LEVEL, 1 + api.loadBotWins());
-  /** Su equipo de hoy para tu equipo y su nivel (el que se ve es con el que lucha). */
-  function botIds() {
-    const mine = myFighters();
-    const avg = mine.length ? teamCp(mine) / mine.length : 1500;
-    const day = Math.floor(Date.now() / 86400000);
-    return botTeam(data.index, avg, botLevel(), day * 7 + botLevel(), undefined, data.cup?.id);
-  }
 
   function botRow() {
-    const ids = botIds();
     const wins = api.loadBotWins();
     const sub = [t("btBotLevel", { n: botLevel() }), t("btWins", { n: wins })].join(" · ");
     return h("li", { class: "bh-friend bh-friend--bot" },
       h("span", { class: "bh-friend-avatar is-online" }, avatarEl(BOT_AVATAR, dataDir, "sm")),
       h("span", { class: "bh-friend-text" },
         h("strong", {}, t("btBotName"), h("span", { class: "bh-bot-tag", text: t("btBotTag") })),
-        h("span", { class: "bh-friend-sub", text: sub }),
-        h("span", { class: "bh-friend-team" }, ...ids.map((id) => h("img", { src: `${dataDir}/${fightersOf([id], data.index, data.cup)[0].art}`, alt: nameOf(id), title: nameOf(id) })))),
+        h("span", { class: "bh-friend-sub", text: sub })),
       h("div", { class: "bh-friend-actions" },
         button({ class: "bh-mini-btn is-primary", title: t("btChallengeTitle", { name: t("btBotName") }) }, t("btChallenge"), playBot)),
     );
   }
 
   function playBot() {
-    if (needTeam()) return;
-    const mine = myFighters();
-    const theirs = fightersOf(botIds(), data.index, data.cup);
     const level = botLevel();
-    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), pool: pool(), level: level <= 2 ? "easy" : level <= 4 ? "normal" : "hard" });
+    const session = new LocalSession({ seed: randomSeed(), pool: pool(), level: BOT_LEVELS[level - 1] });
     return run({
       session,
-      teams: [mine, theirs],
-      names: data.names,
       players: [me(), { name: t("btBotName"), avatar: BOT_AVATAR }],
       rematch: true,
       onEnd: ({ winner }) => {
@@ -389,74 +297,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   }
 
   function fightView() {
-    return [teamStrip(), howTo(), cupCard(), onlineCard(), trainingCard(), friendsCard()];
-  }
-
-  // ---- Equipo -----------------------------------------------------------------------------
-
-  function slot(i) {
-    const id = team[i];
-    if (!id) {
-      return h("li", { class: "bh-slot bh-slot--empty" }, h("span", { class: "bh-slot-plus", "aria-hidden": "true", text: "+" }), h("span", { text: t("btEmptySlot") }));
-    }
-    const f = fightersOf([id], data.index, data.cup)[0];
-    return h("li", { class: "bh-slot" },
-      button({ class: "bh-slot-btn", title: t("btRemove", { name: nameOf(id) }), "aria-label": t("btRemove", { name: nameOf(id) }) }, [
-        h("img", { src: `${dataDir}/${f.art}`, alt: "" }),
-        h("span", { class: "bh-slot-name", text: `${nameOf(id)}${f.inspired ? " ✦" : ""}` }),
-        h("span", { class: "bh-slot-cp digits", text: `${t("btCp")} ${f.cp}` }),
-        h("span", { class: "bh-slot-x", "aria-hidden": "true", text: "×" }),
-      ], () => setTeam(team.filter((x) => x !== id))),
-    );
-  }
-
-  function teamView() {
-    const fighters = myFighters();
-    const list = available
-      .map((id) => fightersOf([id], data.index, data.cup)[0])
-      .filter((f) => !filter || nameOf(f.id).toLowerCase().includes(filter) || f.id.includes(filter) || f.types.some((ty) => typeName(ty, lang).toLowerCase().includes(filter)))
-      .sort((a, b) => (sort === "cp" ? b.cp - a.cp : Number(a.id) - Number(b.id)));
-    const grid = h("ul", { class: "bh-grid" },
-      ...list.map((f) => {
-        const picked = team.includes(f.id);
-        const card = button({ class: `bh-mon${picked ? " is-picked" : ""}`, "aria-pressed": String(picked), title: `${nameOf(f.id)} · ${moveName(f.fast.key, lang)} · ${f.charged.map((m) => moveName(m.key, lang)).join(" · ")}` }, [
-          h("span", { class: "bh-mon-num digits", text: `#${f.id}` }),
-          h("img", { src: `${dataDir}/${f.art}`, alt: "", loading: "lazy", decoding: "async" }),
-          h("span", { class: "bh-mon-name", text: nameOf(f.id) }),
-          f.inspired ? h("span", { class: `bh-inspired${f.inspired === 2 ? " is-star" : ""}`, title: t("btInspired"), text: "✦" }) : "",
-          h("span", { class: "bh-mon-cp digits", text: `${t("btCp")} ${f.cp}` }),
-          h("span", { class: "bh-mon-types" }, ...f.types.map((ty) => h("span", { class: "type-dot", style: typeVar(ty), title: typeName(ty, lang) }))),
-        ], () => {
-          if (picked) setTeam(team.filter((x) => x !== f.id));
-          else if (team.length >= TEAM_SIZE) toast(t("btTeamFull"));
-          else setTeam([...team, f.id]);
-        });
-        return h("li", {}, card);
-      }),
-    );
-    const search = h("input", { type: "search", class: "bh-search-input", placeholder: t("btSearchMon"), "aria-label": t("btSearchMon"), value: filter, autocomplete: "off", spellcheck: "false" });
-    search.addEventListener("input", () => {
-      filter = search.value.trim().toLowerCase();
-      const pos = search.selectionStart;
-      render();
-      const again = /** @type {HTMLInputElement | null} */ (body.querySelector(".bh-search-input"));
-      again?.focus();
-      if (again && pos !== null) again.setSelectionRange(pos, pos);
-    });
-    const sorter = h("div", { class: "bh-seg", role: "group", "aria-label": t("btSort") },
-      ...[["cp", t("btSortCp")], ["num", t("btSortNum")]].map(([k, label]) => button({ class: "bh-seg-btn", "aria-pressed": String(sort === k) }, label, () => {
-        sort = k;
-        render();
-      })));
-    const caught = available.length;
-    return [
-      h("p", { class: "acct-text", text: t("btTeamIntro") }),
-      h("ol", { class: "bh-slots" }, ...Array.from({ length: TEAM_SIZE }, (_, i) => slot(i))),
-      h("p", { class: "bh-team-total" }, h("span", { text: t("btTeamPower") }), h("strong", { class: "digits", text: `${t("btCp")} ${teamCp(fighters)}` })),
-      h("div", { class: "bh-filter" }, search, sorter),
-      grid,
-      h("p", { class: "acct-text bh-note", text: t("btAvailableNote", { n: caught }) }),
-    ];
+    return [howTo(), onlineCard(), trainingCard(), friendsCard()];
   }
 
   // ---- Ranking -------------------------------------------------------------------------------
@@ -653,7 +494,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     if (loadError) {
       content = [h("p", { class: "acct-msg acct-msg--error", text: t("btLoadError") }), button({ class: "big-btn" }, t("btRetry"), () => open(tab))];
     } else if (!data) content = [h("p", { class: "acct-text acct-text--center", text: t("acctWait") })];
-    else content = { fight: fightView, team: teamView, rank: rankView }[tab]();
+    else content = { fight: fightView, rank: rankView }[tab]();
     body.replaceChildren(...header(), ...[].concat(content).filter(Boolean));
     body.dataset.tab = tab;
   }
@@ -676,9 +517,8 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     if (!dialog.open) dialog.showModal();
     render();
     await ensureData();
-    refreshAvailable();
     render();
-    await syncServerTeam();
+    await syncServerProfile();
     render();
     if (tab === "fight") loadFriends();
     if (tab === "rank") loadRank();
@@ -688,19 +528,12 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
 
   const randomSeed = () => (Math.random() * 2 ** 31) | 0;
 
-  function needTeam() {
-    if (team.length) return false;
-    toast(t("btNeedTeam"), { tone: "error" });
-    go("team");
-    return true;
-  }
-
   /** Juega con la pantalla de combate y vuelve aquí al acabar. */
   async function run(options, again) {
     inBattle = true;
     if (dialog.open) dialog.close();
     try {
-      const { action } = await view.play(options);
+      const { action } = await view.play({ names: data.names, answers: data.answers, pool: pool(), ...options });
       if (action === "rematch" && again) return again();
     } finally {
       inBattle = false;
@@ -709,59 +542,26 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   }
 
   function playCpu(level) {
-    if (needTeam()) return;
-    const mine = myFighters();
-    const avg = teamCp(mine) / mine.length;
-    const ids = cpuTeam(data.index, avg * { easy: 0.85, normal: 1, hard: 1.1 }[level], randomSeed());
-    const theirs = fightersOf(ids, data.index, data.cup);
-    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), pool: pool(), level });
+    const session = new LocalSession({ seed: randomSeed(), pool: pool(), level });
+    // Su cara: un Pokémon al azar.
+    const face = pool()[Math.floor(Math.random() * pool().length)];
     return run({
       session,
-      teams: [mine, theirs],
-      names: data.names,
-      players: [me(), { name: t(`btCpu_${level}`), avatar: `pk:${theirs[0].art}` }],
+      players: [me(), { name: t(`btCpu_${level}`), avatar: face ? `pk:all/art/${face.art}.webp` : BOT_AVATAR }],
       rematch: true,
     }, () => playCpu(level));
-  }
-
-  function playTeam(friend) {
-    if (needTeam()) return;
-    const mine = myFighters();
-    const theirs = fightersOf(friend.team, data.index, data.cup);
-    const session = new LocalSession({ teams: [mine, theirs], seed: randomSeed(), pool: pool(), level: "hard" });
-    return run({
-      session,
-      teams: [mine, theirs],
-      names: data.names,
-      players: [me(), { name: friend.name, avatar: friend.avatar }],
-      rematch: true,
-      onEnd: ({ winner }) => {
-        if (winner !== 0 || !signedIn()) return;
-        api.recordTeamWin(friend.id).then(
-          (counted) => toast(counted ? t("btWinCounted") : t("btWinAlready", { name: friend.name }), { tone: counted ? "success" : "info", duration: 3200 }),
-          () => toast(t("btWinNotSaved"), { tone: "error" }),
-        );
-      },
-    }, () => playTeam(friend));
   }
 
   /** Combate en directo (reto de amigo u online). */
   function playLive(info) {
     const uid = cloud.state.user?.id;
     const host = info.p1.id === uid;
-    const teams = [fightersOf(info.p1.team, data.index, data.cup), fightersOf(info.p2.team, data.index, data.cup)];
-    if (!teams[0].length || !teams[1].length) {
-      toast(t("btLoadError"), { tone: "error" });
-      return;
-    }
     const session = host
-      ? new HostSession({ teams, seed: info.seed, pool: pool(), battleId: info.id, openChannel: api.openChannel })
+      ? new HostSession({ seed: info.seed, pool: pool(), battleId: info.id, openChannel: api.openChannel })
       : new GuestSession({ battleId: info.id, openChannel: api.openChannel });
     let reported = false;
     return run({
       session,
-      teams,
-      names: data.names,
       players: [
         { name: info.p1.username ? `@${info.p1.username}` : info.p1.name, avatar: info.p1.avatar },
         { name: info.p2.username ? `@${info.p2.username}` : info.p2.name, avatar: info.p2.avatar },
@@ -788,9 +588,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   }
 
   async function challenge(friend) {
-    if (needTeam()) return;
     try {
-      await pushTeamNow();
       const id = await api.challengeFriend(friend.id);
       waiting = { id, friend, until: Date.now() + INVITE_MS };
       render();
@@ -798,7 +596,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
       pollWaiting();
     } catch (error) {
       console.warn(error);
-      toast(t(errCode(error) === "22023" ? "btNeedTeam" : "authErrGeneric"), { tone: "error" });
+      toast(t("authErrGeneric"), { tone: "error" });
     }
   }
 
@@ -832,7 +630,7 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     waiting = null;
     clearTimeout(waitPoll);
     if (status === "active") {
-      const full = info?.p2?.team ? info : await api.battleInfo(id);
+      const full = info?.p2 ? info : await api.battleInfo(id);
       playLive(full);
     } else if (status === "declined") {
       toast(t("btDeclined", { name: friend.name }));
@@ -851,14 +649,6 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
 
   let searchTimer = 0;
   async function startSearch() {
-    if (needTeam()) return;
-    try {
-      await pushTeamNow();
-    } catch (error) {
-      console.warn(error);
-      toast(t("authErrGeneric"), { tone: "error" });
-      return;
-    }
     searching = { since: Date.now() };
     render();
     const tick = async () => {
@@ -908,12 +698,6 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
     const accept = button({ class: "big-btn" }, t("btAccept"), async () => {
       accept.disabled = true;
       try {
-        if (needTeam()) {
-          inviteDialog.close();
-          open("team");
-          return;
-        }
-        await pushTeamNow();
         const info = await api.answerChallenge(invite.id, true);
         inviteDialog.close();
         playLive(info);
@@ -1007,12 +791,11 @@ export function createBattleHub({ dialog, body, battleDialog, battleRoot, invite
   return {
     open,
     watch,
-    /** Desde la ficha de un amigo: abre "Combatir" con él a la vista. */
+    /** Desde la ficha de un amigo: abre "Combatir" y, si se pide, le reta. */
     async withFriend(friend, mode) {
       await open("fight");
       if (!data) return;
-      if (mode === "team" && friend.team?.length) playTeam(friend);
-      else if (mode === "live") challenge(friend);
+      if (mode === "live" || mode === "team") challenge(friend);
     },
   };
 }

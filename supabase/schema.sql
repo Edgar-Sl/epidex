@@ -484,7 +484,6 @@ begin
     'avatar', p.avatar,
     'since', f.created_at,
     -- Combates (columnas de la sección "Combates y ranking", más abajo).
-    'team', p.team,
     'online', coalesce(p.last_seen > now() - interval '2 minutes', false),
     'wins', public.battle_wins(f.id),
     'caught', (select count(distinct r.answer) from public.results r
@@ -520,13 +519,12 @@ grant execute on function public.friends_overview() to authenticated;
 -- =============================================================================
 -- Combates y ranking
 -- =============================================================================
---   profiles.team      tu equipo de 3 (ids: "025"...): Pokémon capturados o
---                      los de siempre (los de las fotos de perfil). Lo comprueba set_team().
+--   profiles.team      (ya no se usa: era el equipo del combate antiguo)
 --   profiles.ranked    si sales en el ranking global (los amigos te ven siempre)
 --   profiles.last_seen última señal de vida (para "en línea" en tus amigos)
---   battles            combates: retos a amigos en directo ('friend'), rivales al
---                      azar ('online') y victorias contra el equipo de un amigo
---                      que no estaba conectado ('team', una al día por amigo)
+--   battles            combates: retos a amigos en directo ('friend') y rivales al
+--                      azar ('online'). Los 'team' (contra el equipo de un amigo)
+--                      son del combate antiguo y ya no se crean.
 --   battle_queue       quién está buscando rival ahora mismo
 --
 -- El combate en directo lo ejecuta el navegador del anfitrión (p1) y los dos
@@ -578,35 +576,8 @@ returns text[] language sql immutable set search_path = '' as $$
   select array['025', '001', '004', '007', '133']
 $$;
 
--- Guarda tu equipo: 1 a 3 Pokémon distintos, capturados (o de los de siempre).
-create or replace function public.set_team(p_team text[])
-returns text[] language plpgsql security definer set search_path = '' as $$
-declare
-  v_uid uuid := auth.uid();
-  v_id text;
-begin
-  if v_uid is null then
-    raise exception 'not signed in' using errcode = '42501';
-  end if;
-  if p_team is null or cardinality(p_team) not between 1 and 3
-     or cardinality(p_team) <> (select count(distinct x) from unnest(p_team) x) then
-    raise exception 'bad team' using errcode = '22023';
-  end if;
-  foreach v_id in array p_team loop
-    if v_id !~ '^[0-9]{3,4}$' then
-      raise exception 'bad team' using errcode = '22023';
-    end if;
-    if not (v_id = any (public.starter_ids())) and not exists (
-      select 1 from public.results r where r.user_id = v_uid and r.answer = v_id and r.status = 'won'
-    ) then
-      raise exception 'not caught: %', v_id using errcode = '22023';
-    end if;
-  end loop;
-  update public.profiles set team = p_team where id = v_uid;
-  return p_team;
-end $$;
-revoke execute on function public.set_team(text[]) from public, anon;
-grant execute on function public.set_team(text[]) to authenticated;
+-- El Duelo ya no lleva equipos.
+drop function if exists public.set_team(text[]);
 
 -- "Sigo aquí" (cada minuto con la web abierta): tus amigos te ven en línea.
 create or replace function public.heartbeat()
@@ -660,9 +631,10 @@ end $$;
 
 create table if not exists public.battle_queue (
   user_id uuid primary key references auth.users (id) on delete cascade,
-  team text[] not null,
+  team text[], -- ya no se usa
   updated_at timestamptz not null default now()
 );
+alter table public.battle_queue alter column team drop not null; -- ya no hay equipos
 alter table public.battle_queue add column if not exists joined_at timestamptz not null default now();
 alter table public.battle_queue enable row level security;
 revoke all on public.battle_queue from anon, authenticated;
@@ -792,9 +764,9 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'id', b.id, 'kind', b.kind, 'status', b.status, 'seed', b.seed,
     'p1', jsonb_build_object('id', b.p1, 'name', a.name, 'username', a.username, 'avatar', a.avatar,
-                             'team', b.team1, 'rating', public.my_rating(b.p1)),
+                             'rating', public.my_rating(b.p1)),
     'p2', jsonb_build_object('id', b.p2, 'name', c.name, 'username', c.username, 'avatar', c.avatar,
-                             'team', b.team2, 'rating', public.my_rating(b.p2)),
+                             'rating', public.my_rating(b.p2)),
     'winner', b.winner, 'created_at', b.created_at, 'started_at', b.started_at
   )
   from public.battles b
@@ -810,7 +782,6 @@ create or replace function public.challenge_friend(p_friend uuid)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   v_uid uuid := auth.uid();
-  v_team text[];
   v_id uuid;
 begin
   if v_uid is null then
@@ -819,25 +790,20 @@ begin
   if not public.are_friends(v_uid, p_friend) then
     raise exception 'not friends' using errcode = '22023';
   end if;
-  select team into v_team from public.profiles where id = v_uid;
-  if v_team is null then
-    raise exception 'no team' using errcode = '22023';
-  end if;
   -- Un reto pendiente a la vez.
   update public.battles set status = 'cancelled' where p1 = v_uid and status = 'invited';
-  insert into public.battles (kind, p1, p2, team1) values ('friend', v_uid, p_friend, v_team)
+  insert into public.battles (kind, p1, p2) values ('friend', v_uid, p_friend)
   returning id into v_id;
   return v_id;
 end $$;
 revoke execute on function public.challenge_friend(uuid) from public, anon;
 grant execute on function public.challenge_friend(uuid) to authenticated;
 
--- Aceptar (con tu equipo) o rechazar un reto.
+-- Aceptar o rechazar un reto.
 create or replace function public.answer_challenge(p_battle uuid, p_accept boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_uid uuid := auth.uid();
-  v_team text[];
 begin
   if v_uid is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -850,11 +816,7 @@ begin
     update public.battles set status = 'declined' where id = p_battle;
     return null;
   end if;
-  select team into v_team from public.profiles where id = v_uid;
-  if v_team is null then
-    raise exception 'no team' using errcode = '22023';
-  end if;
-  update public.battles set status = 'active', team2 = v_team, started_at = now() where id = p_battle;
+  update public.battles set status = 'active', started_at = now() where id = p_battle;
   return public.battle_info(p_battle);
 end $$;
 revoke execute on function public.answer_challenge(uuid, boolean) from public, anon;
@@ -888,7 +850,6 @@ create or replace function public.find_match()
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_uid uuid := auth.uid();
-  v_team text[];
   v_other public.battle_queue;
   v_id uuid;
   v_rating int;
@@ -908,10 +869,6 @@ begin
     return public.battle_info(v_id);
   end if;
 
-  select team into v_team from public.profiles where id = v_uid;
-  if v_team is null then
-    raise exception 'no team' using errcode = '22023';
-  end if;
   delete from public.battle_queue where updated_at < now() - interval '8 seconds';
   -- El rival más parecido en puntos; el margen crece cuanto más se espera.
   v_rating := public.my_rating(v_uid);
@@ -924,13 +881,13 @@ begin
   limit 1 for update skip locked;
   if found then
     delete from public.battle_queue where user_id in (v_uid, v_other.user_id);
-    insert into public.battles (kind, p1, p2, team1, team2, status, started_at)
-    values ('online', v_other.user_id, v_uid, v_other.team, v_team, 'active', now())
+    insert into public.battles (kind, p1, p2, status, started_at)
+    values ('online', v_other.user_id, v_uid, 'active', now())
     returning id into v_id;
     return public.battle_info(v_id);
   end if;
-  insert into public.battle_queue (user_id, team, updated_at) values (v_uid, v_team, now())
-  on conflict (user_id) do update set team = excluded.team, updated_at = now();
+  insert into public.battle_queue (user_id, updated_at) values (v_uid, now())
+  on conflict (user_id) do update set updated_at = now();
   return null;
 end $$;
 revoke execute on function public.find_match() from public, anon;
@@ -986,35 +943,8 @@ end $$;
 revoke execute on function public.report_battle(uuid, text) from public, anon;
 grant execute on function public.report_battle(uuid, text) to authenticated;
 
--- Has ganado al equipo de un amigo que no estaba conectado. Cuenta una al día
--- por amigo. Devuelve true si se ha apuntado.
-create or replace function public.record_team_win(p_friend uuid)
-returns boolean language plpgsql security definer set search_path = '' as $$
-declare
-  v_uid uuid := auth.uid();
-  v_mine text[];
-  v_theirs text[];
-  v_n int;
-begin
-  if v_uid is null then
-    raise exception 'not signed in' using errcode = '42501';
-  end if;
-  if not public.are_friends(v_uid, p_friend) then
-    raise exception 'not friends' using errcode = '22023';
-  end if;
-  select team into v_mine from public.profiles where id = v_uid;
-  select team into v_theirs from public.profiles where id = p_friend;
-  if v_mine is null or v_theirs is null then
-    raise exception 'no team' using errcode = '22023';
-  end if;
-  insert into public.battles (kind, p1, p2, team1, team2, status, winner, started_at, finished_at)
-  values ('team', v_uid, p_friend, v_mine, v_theirs, 'done', v_uid, now(), now())
-  on conflict (p1, p2, day) where kind = 'team' do nothing;
-  get diagnostics v_n = row_count;
-  return v_n > 0;
-end $$;
-revoke execute on function public.record_team_win(uuid) from public, anon;
-grant execute on function public.record_team_win(uuid) to authenticated;
+-- Ya no hay combates contra el equipo de un amigo.
+drop function if exists public.record_team_win(uuid);
 
 -- ---- Ranking -------------------------------------------------------------------
 

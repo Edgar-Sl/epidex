@@ -4,11 +4,10 @@
  */
 
 import { AnswerIndex } from "../js/core/answer-index.js";
-import { IMMUNE, SUPER, WEAK, battleStats, effectiveness, makeFighter, movesFor } from "../js/core/battle-data.js";
-import { CIRCLES, COMBO_CAP, GUESS_MS, GUESS_TICKS, GRACE_TICKS, OPTIONS, READY_TICKS, REVEAL_TICKS, STAGE_MS, SUPER_MAX, canSuper, canSwitch, circlesAt, comboMult, createBattle, damage, duelPool, guessPower, snapshot, stateFromSnap, step } from "../js/core/battle.js";
-import { cupLevel, dailyCup, tierOf } from "../js/core/league.js";
+import { battleIndex } from "../js/core/battle-data.js";
+import { CIRCLES, DAMAGE, FAST_BONUS, HP, LAG_MS, MAX_ROUNDS, OPTION_DAMAGE, OPTIONS, STAGE_TICKS, TICK_MS, createBattle, duelPool, snapshot, stateFromSnap, step } from "../js/core/battle.js";
+import { tierOf } from "../js/core/league.js";
 import { aiInputs } from "../js/core/battle-ai.js";
-import { availableIds, botTeam, cleanTeam, cpuTeam, fightersOf } from "../js/core/battle-team.js";
 import { dateInTimeZone, findScheduleEntry, formatDuration, msUntilNextDay } from "../js/core/dates.js";
 import { chainPositions, evaluate, truncate } from "../js/render/epicycles.js";
 import {
@@ -556,290 +555,142 @@ test("racha de juego, capturas por generación y regalos sin ver", () => {
 });
 
 // ---- Combate ---------------------------------------------------------------
-const BATTLE_ROWS = {
-  "025": [["electric"], [35, 55, 40, 50, 50, 90], "a"],
-  "006": [["fire", "flying"], [78, 84, 78, 109, 85, 100], "b"],
-  "130": [["water", "flying"], [95, 125, 79, 60, 100, 81], "c"],
-  "050": [["ground"], [10, 55, 25, 35, 45, 95], "d"],
-  "150": [["psychic"], [106, 110, 90, 154, 90, 130], "e"],
-  "143": [["normal"], [160, 110, 65, 65, 110, 30], "f"],
-};
-const battleMap = new Map(Object.entries(BATTLE_ROWS));
-const fighter = (id) => makeFighter(id, BATTLE_ROWS[id]);
+const POOL = duelPool(battleIndex({
+  pokemon: {
+    "025": [["electric"], [35, 55, 40, 50, 50, 90], "a"],
+    "006": [["fire", "flying"], [78, 84, 78, 109, 85, 100], "b"],
+    "130": [["water", "flying"], [95, 125, 79, 60, 100, 81], "c"],
+    "050": [["ground"], [10, 55, 25, 35, 45, 95], "d"],
+    "150": [["psychic"], [106, 110, 90, 154, 90, 130], "e"],
+    "143": [["normal"], [160, 110, 65, 65, 110, 30], "f"],
+  },
+}));
 
-test("combate: tabla de tipos", () => {
-  assertEqual(effectiveness("water", ["fire"]), SUPER);
-  assertEqual(effectiveness("electric", ["water", "flying"]), SUPER * SUPER);
-  assertEqual(effectiveness("electric", ["ground"]), IMMUNE);
-  assertEqual(effectiveness("fire", ["water", "rock"]), WEAK * WEAK);
-  assertEqual(effectiveness("normal", ["normal"]), 1);
+/** Avanza hasta que el combate esté en `phase` (o se acabe); devuelve los eventos. */
+function runTo(state, phase, inputs = () => [], max = 2000) {
+  const events = [];
+  for (let i = 0; i < max && state.phase !== phase && state.phase !== "over"; i++) events.push(...step(state, inputs(state)));
+  return events;
+}
+const wrongId = (state) => POOL.find((p) => p.id !== state.round.id).id;
+
+test("duelo: cada ronda, un Pokémon con cuatro opciones (la buena entre ellas)", () => {
+  const state = createBattle({ pool: POOL, seed: 7 });
+  runTo(state, "stage");
+  const r = state.round;
+  assertEqual(r.stage, 0);
+  assertEqual(r.options.length, OPTIONS);
+  assertEqual(new Set(r.options).size, OPTIONS);
+  assertEqual(r.options[r.answer], r.id);
+  assert(POOL.some((p) => p.id === r.id && p.art === r.art), "dibujo del Pokémon");
 });
 
-test("combate: potencia igualada (un legendario no arrasa) y movimientos", () => {
-  const mewtwo = fighter("150");
-  const pika = fighter("025");
-  assert(pika.cp < mewtwo.cp, "Mewtwo sigue siendo algo más fuerte");
-  assert(mewtwo.cp / pika.cp < 1.2, "pero no mucho más");
-  assertEqual(battleStats([35, 55, 40, 50, 50, 90]).power, pika.cp);
-  const moves = movesFor(["normal", "flying"]);
-  assertEqual(moves.fast.type, "flying"); // los normal/volador atacan con volador
-  assertEqual(moves.charged.map((m) => m.type), ["normal", "flying"]);
-  assertEqual(fighter("006").art, "all/art/b.webp");
+test("duelo: la respuesta no viaja hasta que se destapa", () => {
+  const state = createBattle({ pool: POOL, seed: 3 });
+  const events = runTo(state, "stage");
+  const snap = snapshot(state);
+  assert(!JSON.stringify(snap).includes(`"${state.round.id}"`) || snap.round.art, "sin el id en el snapshot");
+  assertEqual(snap.round.options, []); // sin opciones hasta el final
+  assert(!events.some((e) => "id" in e), "ningún evento con el id");
+  step(state, [{ side: 1, type: "guess", id: wrongId(state), ms: 500 }]);
+  assertEqual(snapshot(state).round.replied, [false, true]); // solo que ha respondido
 });
 
-test("combate: daño con afinidad, eficacia y crítico", () => {
-  const pika = fighter("025");
-  const gyara = fighter("130");
-  const normal = damage(pika, pika.fast, gyara).dmg;
-  const crit = damage(pika, pika.fast, gyara, true).dmg;
-  assert(crit > normal, "el crítico hace más");
-  assert(damage(pika, pika.fast, fighter("050")).dmg < normal, "eléctrico apenas afecta a tierra");
+test("duelo: un intento por paso; acertar pronto quita más", () => {
+  const state = createBattle({ pool: POOL, seed: 11 });
+  runTo(state, "stage");
+  const id = state.round.id;
+  step(state, [{ side: 0, type: "guess", id, ms: 900 }, { side: 0, type: "guess", id: wrongId(state), ms: 900 }]);
+  assertEqual(state.round.replies[0].correct, true); // el segundo intento no cuenta
+  const ev = step(state, [{ side: 1, type: "pass" }]);
+  const result = ev.find((e) => e.type === "result");
+  assertEqual(result.hits, [{ side: 0, dmg: DAMAGE[0], fast: false, hp: HP - DAMAGE[0] }]);
+  assertEqual(state.sides[1].hp, HP - DAMAGE[0]);
+  runTo(state, "reveal");
+  assertEqual(state.phase, "reveal"); // alguien acertó: se destapa
 });
 
-/** Avanza hasta que salga la silueta. */
-function toGuess(st) {
+test("duelo: si nadie acierta, más círculos; tras el último, cuatro opciones", () => {
+  const state = createBattle({ pool: POOL, seed: 5 });
+  runTo(state, "stage");
+  const both = (st) => (st.phase === "stage" && !st.round.replies[0] ? [{ side: 0, type: "guess", id: wrongId(st), ms: 100 }, { side: 1, type: "pass" }] : []);
+  const stages = [];
+  for (let i = 0; i < 4000 && state.phase !== "options"; i++) {
+    const ev = step(state, both(state));
+    for (const e of ev) if (e.type === "stage") stages.push(e.circles);
+  }
+  assertEqual([CIRCLES[0], ...stages], CIRCLES);
+  assertEqual(snapshot(state).round.options.length, OPTIONS);
+  const hp = state.sides[1].hp;
+  step(state, [{ side: 0, type: "choice", choice: state.round.answer, ms: 300 }, { side: 1, type: "choice", choice: (state.round.answer + 1) % 4, ms: 200 }]);
+  assertEqual(state.sides[1].hp, hp - OPTION_DAMAGE);
+  assertEqual(state.sides[0].hp, HP); // fallar no quita vida
+});
+
+test("duelo: si aciertan los dos, pegan los dos y el rápido suma", () => {
+  const state = createBattle({ pool: POOL, seed: 9 });
+  runTo(state, "stage");
+  for (let i = 0; i < 8; i++) step(state);
+  const id = state.round.id;
+  step(state, [{ side: 0, type: "guess", id, ms: 1200 }, { side: 1, type: "guess", id, ms: 1500 }]);
+  assertEqual(state.sides[1].hp, HP - DAMAGE[0] - FAST_BONUS);
+  assertEqual(state.sides[0].hp, HP - DAMAGE[0]);
+});
+
+test("duelo: el paso acaba al responder los dos o al acabarse el tiempo, y el motor acota el tiempo", () => {
+  const state = createBattle({ pool: POOL, seed: 2 });
+  runTo(state, "stage");
+  for (let i = 0; i < 20; i++) step(state);
+  const seen = (state.tick + 1 - state.round.start) * TICK_MS;
+  step(state, [{ side: 0, type: "guess", id: state.round.id, ms: 0 }]); // dice 0 ms: no cuela
+  assertEqual(state.round.replies[0].ms, seen - LAG_MS);
   let n = 0;
-  while (st.phase !== "guess" && n++ < 200) step(st);
-  assertEqual(st.phase, "guess");
-  return st.round;
-}
-const POOL = duelPool(battleMap);
-const wrongOf = (r) => (r.answer + 1) % r.options.length;
-/** Contesta el lado `side` a los `ms` (avanzando el reloj del motor hasta ahí). */
-function answerAt(st, side, choice, ms) {
-  st.tick = st.round.start + Math.ceil(ms / 250);
-  return step(st, [{ side, type: "answer", choice, ms }]);
-}
-
-test("combate: siluetas con cuatro opciones, la buena entre ellas y sin repetir", () => {
-  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 3, pool: POOL });
-  const seen = [];
-  for (let i = 0; i < 4; i++) {
-    const r = toGuess(st);
-    assertEqual(r.options.length, OPTIONS);
-    assertEqual(new Set(r.options).size, OPTIONS);
-    assertEqual(r.options[r.answer], r.id);
-    assertEqual(POOL.find((p) => p.id === r.id).art, r.art);
-    seen.push(r.id);
-    step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 0 }, { side: 1, type: "answer", choice: r.answer, ms: 0 }]);
-    for (let n = 0; st.phase !== "ready" && n < 50; n++) step(st);
-    st.sides.forEach((s) => s.team.forEach((m) => (m.hp = 999))); // que nadie caiga
+  while (state.phase === "stage" && n < STAGE_TICKS + 10) {
+    step(state);
+    n += 1;
   }
-  assertEqual(new Set(seen).size, 4, "no repite");
-  assert(CIRCLES.every((c, i) => i === 0 || c > CIRCLES[i - 1]), "cada tramo, más círculos");
-  assertEqual(circlesAt(0), CIRCLES[0]);
-  assertEqual(circlesAt(STAGE_MS * 2 + 10), CIRCLES[2]);
-  assertEqual(circlesAt(GUESS_MS * 3), CIRCLES.at(-1));
+  assertEqual(state.phase, "result");
+  assert(n >= STAGE_TICKS - 25, "esperó al otro");
 });
 
-test("combate: la respuesta no viaja hasta que se destapa", () => {
-  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 4, pool: POOL });
-  toGuess(st);
-  const snap = snapshot(st);
-  assertEqual(snap.round.options.length, OPTIONS);
-  assert(!("answer" in snap.round) && !("id" in snap.round), "ni la buena ni el Pokémon");
-  const r = st.round;
-  let ev = step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 500 }, { side: 1, type: "answer", choice: wrongOf(r), ms: 500 }]);
-  const ans = ev.filter((e) => e.type === "answer");
-  assert(ans.every((e) => !("choice" in e)), "el evento no dice qué ha elegido");
-  for (let n = 0; n < 5 && !ev.some((e) => e.type === "reveal"); n++) ev = step(st);
-  const rev = ev.find((e) => e.type === "reveal");
-  assert(rev && rev.id === r.options[rev.answer], "al destapar, sí");
-});
-
-test("combate: cuanto antes aciertes, más daño; fallar no ataca", () => {
-  const hitAt = (ms, foeWrong = false) => {
-    const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 5, pool: POOL });
-    const r = toGuess(st);
-    if (foeWrong) step(st, [{ side: 1, type: "answer", choice: wrongOf(r), ms: 100 }]);
-    return answerAt(st, 0, r.answer, ms).find((e) => e.type === "hit");
-  };
-  const fast = hitAt(800);
-  const slow = hitAt(GUESS_MS - 500);
-  assert(fast.dmg > slow.dmg * 1.6, `rápido pega más (${fast.dmg} > ${slow.dmg})`);
-  assert(fast.first && !fast.counter, "el primero");
-  const counter = hitAt(800, true);
-  assert(counter.counter && counter.dmg > fast.dmg, "contraataque si el rival ha fallado");
-  assert(guessPower(0) > guessPower(GUESS_MS / 2) && guessPower(GUESS_MS) > 0, "la potencia baja pero no llega a 0");
-
-  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 5, pool: POOL });
-  const r = toGuess(st);
-  st.sides[0].combo = 3;
-  const hp = st.sides[1].team[0].hp;
-  const ev = step(st, [{ side: 0, type: "answer", choice: wrongOf(r), ms: 500 }]);
-  assert(!ev.some((e) => e.type === "hit") && st.sides[1].team[0].hp === hp, "fallo: sin ataque");
-  assertEqual(st.sides[0].combo, 0);
-  step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 600 }]);
-  assertEqual(st.sides[1].team[0].hp, hp, "una sola respuesta por ronda");
-});
-
-test("combate: el combo sube con los aciertos seguidos y tiene techo", () => {
-  assert(comboMult(2) > comboMult(1), "sube");
-  assert(Math.abs(comboMult(COMBO_CAP * 2) - comboMult(COMBO_CAP)) < 1e-9, "techo");
-  const st = createBattle({ teams: [[fighter("143")], [fighter("143")]], seed: 6, pool: POOL });
-  for (let i = 0; i < 3; i++) {
-    const r = toGuess(st);
-    step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 3000 }]);
-    st.sides[1].team[0].hp = 999;
-    for (let n = 0; st.phase !== "ready" && n < 80; n++) step(st);
-  }
-  assertEqual(st.sides[0].combo, 3);
-  assertEqual(st.sides[1].combo, 0); // no contestar también rompe
-});
-
-test("combate: la ronda acaba al contestar los dos o al acabarse el tiempo", () => {
-  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 7, pool: POOL });
-  let r = toGuess(st);
-  step(st, [{ side: 0, type: "answer", choice: wrongOf(r), ms: 0 }, { side: 1, type: "answer", choice: wrongOf(r), ms: 0 }]);
-  assertEqual(st.phase, "reveal");
-  for (let n = 0; n < REVEAL_TICKS; n++) step(st);
-  assertEqual([st.phase, st.round.n], ["ready", 2]);
-  r = toGuess(st);
-  for (let n = 0; n < GUESS_TICKS + GRACE_TICKS; n++) step(st);
-  assertEqual(st.phase, "reveal");
-});
-
-test("combate: el motor acota el tiempo que dice cada jugador", () => {
-  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 8, pool: POOL });
-  const r = toGuess(st);
-  st.tick = r.start + 20; // 5 s según el motor
-  const cheat = step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 0 }]).find((e) => e.type === "answer");
-  assertEqual(cheat.ms, 4250); // como mucho LAG_MS (1 s) antes de lo que ve el motor (5,25 s)
-  const late = step(st, [{ side: 1, type: "answer", choice: r.answer, ms: 99999 }]).find((e) => e.type === "answer");
-  assertEqual(late.ms, 5500); // nunca después de lo que ve el motor (un turno más)
-});
-
-test("combate: el Súper se arma y sale con el siguiente acierto", () => {
-  const st = createBattle({ teams: [[fighter("006")], [fighter("143")]], seed: 9, pool: POOL });
-  assert(!canSuper(st, 0), "vacío no se puede");
-  st.sides[0].super = SUPER_MAX;
-  step(st, [{ side: 0, type: "super" }]);
-  assert(st.sides[0].armed, "armado");
-  const r = toGuess(st);
-  step(st, [{ side: 0, type: "answer", choice: wrongOf(r), ms: 1000 }]);
-  assert(st.sides[0].armed, "un fallo no lo gasta");
-  for (let n = 0; st.phase !== "ready" && n < 80; n++) step(st);
-  toGuess(st);
-  const normal = (() => {
-    const o = createBattle({ teams: [[fighter("006")], [fighter("143")]], seed: 9, pool: POOL });
-    const rr = toGuess(o);
-    const e = answerAt(o, 0, rr.answer, 1000).find((x) => x.type === "hit");
-    return e.crit ? e.dmg / 1.5 : e.dmg;
-  })();
-  const hit = answerAt(st, 0, st.round.answer, 1000).find((e) => e.type === "hit");
-  assert(hit.super && hit.move === 1 && hit.dmg > normal, `más fuerte (${hit.dmg} > ${normal})`);
-  assertEqual([st.sides[0].super, st.sides[0].armed], [0, false]);
-});
-
-test("combate: recibir daño carga el Súper (remontar)", () => {
-  const st = createBattle({ teams: [[fighter("025")], [fighter("143")]], seed: 10, pool: POOL });
-  const r = toGuess(st);
-  step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 300 }]);
-  assert(st.sides[1].super > 0, "el que recibe también carga");
-  assert(st.sides[0].super > st.sides[1].super, "acertar carga más");
-});
-
-test("combate: KO, elegir el siguiente y fin", () => {
-  const st = createBattle({ teams: [[fighter("150"), fighter("006")], [fighter("050")]], seed: 1, pool: POOL });
-  let r = toGuess(st);
-  st.sides[0].team[0].hp = 1;
-  let events = step(st, [{ side: 1, type: "answer", choice: r.answer, ms: 500 }]);
-  assertEqual(st.phase, "reveal"); // la ronda acaba al caer
-  for (let n = 0; n < REVEAL_TICKS && st.phase === "reveal"; n++) events = events.concat(step(st));
-  assert(events.some((e) => e.type === "faint" && e.side === 0), "Mewtwo cae");
-  assertEqual(st.phase, "pick");
-  step(st, [{ side: 0, type: "switch", index: 1 }]);
-  assertEqual([st.sides[0].active, st.phase], [1, "ready"]);
-  r = toGuess(st);
-  st.sides[1].team[0].hp = 1;
-  step(st, [{ side: 0, type: "answer", choice: r.answer, ms: 500 }]);
-  for (let n = 0; n < REVEAL_TICKS + 1 && st.phase !== "over"; n++) step(st);
-  assertEqual([st.phase, st.winner, st.reason], ["over", 0, "ko"]);
-});
-
-test("combate: cambio solo al prepararse (uno por ronda) y rendirse", () => {
-  const st = createBattle({ teams: [[fighter("025"), fighter("130"), fighter("006")], [fighter("006")]], seed: 1, pool: POOL });
-  assert(canSwitch(st, 0, 1), "al prepararse, sí");
-  step(st, [{ side: 0, type: "switch", index: 1 }]);
-  assertEqual(st.sides[0].active, 1);
-  step(st, [{ side: 0, type: "switch", index: 2 }]);
-  assertEqual(st.sides[0].active, 1); // uno por ronda
-  toGuess(st);
-  assert(!canSwitch(st, 0, 0), "con la silueta, no");
-  step(st, [{ side: 1, type: "forfeit" }]);
-  assertEqual([st.phase, st.winner, st.reason], ["over", 0, "forfeit"]);
-  assertEqual(step(st), []);
-});
-
-test("combate: misma semilla y mismos inputs, mismo combate (y siempre acaba)", () => {
-  const teams = [[fighter("025"), fighter("006"), fighter("130")], [fighter("150"), fighter("143"), fighter("050")]];
+test("duelo: misma semilla y mismos inputs, mismo combate, y siempre acaba", () => {
   const play = () => {
-    const st = createBattle({ teams, seed: 99, pool: POOL });
-    let r = 1;
-    const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-    let n = 0;
-    while (st.phase !== "over" && n++ < 5000) step(st, [...aiInputs(st, 0, "hard", rand), ...aiInputs(st, 1, "normal", rand)]);
-    return st;
+    const state = createBattle({ pool: POOL, seed: 42 });
+    let rnd = 1;
+    const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+    const log = [];
+    for (let i = 0; i < 40000 && state.phase !== "over"; i++) {
+      const inputs = [...aiInputs(state, 0, "hard", rand), ...aiInputs(state, 1, "easy", rand)];
+      log.push(...step(state, inputs).map((e) => e.type));
+    }
+    return { state, log };
   };
   const a = play();
   const b = play();
-  assertEqual(a.phase, "over");
-  assertEqual([a.winner, a.tick, JSON.stringify(a.sides)], [b.winner, b.tick, JSON.stringify(b.sides)]);
+  assertEqual(a.state.phase, "over");
+  assertEqual(a.log, b.log);
+  assert(["ko", "rounds"].includes(a.state.reason), a.state.reason);
+  assert(a.state.round.n <= MAX_ROUNDS + 1, "como mucho 12 rondas");
 });
 
-test("combate: el snapshot basta para que la máquina decida (invitado online)", () => {
-  const teams = [[fighter("025")], [fighter("130")]];
-  const st = createBattle({ teams, seed: 5, pool: POOL });
-  const r = toGuess(st);
-  st.tick += 20;
-  const copy = stateFromSnap(snapshot(st), teams, r.answer);
-  const inputs = aiInputs(copy, 1, "hard", () => 0.01);
-  const ans = inputs.find((i) => i.type === "answer");
-  assert(ans && ans.choice === r.answer, "contesta la buena");
-  st.sides[1].super = SUPER_MAX;
-  const armed = aiInputs(stateFromSnap(snapshot(st), teams), 1, "hard", () => 0.01);
-  assert(armed.some((i) => i.type === "super"), "arma el Súper");
+test("duelo: rendirse y snapshot para la máquina del invitado", () => {
+  const state = createBattle({ pool: POOL, seed: 4 });
+  runTo(state, "stage");
+  for (let i = 0; i < 40; i++) step(state);
+  const guest = stateFromSnap(snapshot(state), "", POOL);
+  assertEqual(guest.phase, "stage");
+  let inputs = [];
+  for (let i = 0; i < 400 && !inputs.length; i++) inputs = aiInputs({ ...guest, tick: guest.tick + i }, 1, "hard");
+  assert(inputs.length === 1 && ["guess", "pass"].includes(inputs[0].type), "decide algo");
+  step(state, [{ side: 0, type: "forfeit" }]);
+  assertEqual([state.phase, state.winner, state.reason], ["over", 1, "forfeit"]);
 });
 
-test("combate: equipos", () => {
-  const dex = { entries: { "130": { status: "caught" }, "150": { status: "seen" }, "999": { status: "caught" } } };
-  assertEqual(availableIds(dex, battleMap), ["025", "130"]); // los de siempre que existan + capturados
-  assertEqual(cleanTeam(["130", "130", "150", 5, "025"], ["025", "130"]), ["130", "025"]);
-  const cpu = cpuTeam(battleMap, 1500, 4);
-  assertEqual(new Set(cpu).size, cpu.length);
-  assertEqual(cpuTeam(battleMap, 1500, 4), cpu);
-});
-
-test("liga: rangos y Copa del día", () => {
+test("liga: rangos", () => {
   assertEqual(tierOf(1000).key, "bronze");
   assertEqual(tierOf(1100).key, "silver");
   assertEqual(tierOf(1800), { key: "master", min: 1700, next: null, progress: 1 });
   assert(tierOf(1175).progress > 0.4 && tierOf(1175).progress < 0.6, "a medio camino de Oro");
-  const schedule = { days: [{ date: "2026-12-01", puzzle: "b" }, { date: "2026-12-02", puzzle: "a" }] };
-  const cup = dailyCup(schedule, "2026-12-02", battleMap);
-  assertEqual(cup, { date: "2026-12-01", id: "006", types: ["fire", "flying"] }); // el de ayer, no el de hoy
-  assertEqual(dailyCup(schedule, "2026-12-01", battleMap), null);
-  assertEqual([cupLevel(fighter("006"), cup), cupLevel(fighter("130"), cup), cupLevel(fighter("025"), cup)], [2, 1, 0]);
-  const [star, gyara, pika] = fightersOf(["006", "130", "025"], battleMap, cup);
-  assert(star.atk > fighter("006").atk * 1.15 && gyara.atk > fighter("130").atk && pika.atk === fighter("025").atk, "inspirados pegan más");
-});
-
-test("combate: equipo de EpiBot (Porygon delante, estable, sube con el nivel)", () => {
-  const rows = {
-    "137": [["normal"], [65, 60, 70, 85, 75, 40], "p"],
-    "233": [["normal"], [85, 80, 90, 105, 95, 60], "q"],
-    "081": [["electric", "steel"], [25, 35, 70, 95, 55, 45], "m"],
-    "376": [["steel", "psychic"], [80, 135, 130, 95, 90, 70], "g"],
-    "479": [["electric", "ghost"], [50, 50, 77, 95, 77, 91], "r"],
-  };
-  const index = new Map(Object.entries(rows));
-  const team = botTeam(index, 1200, 1, 5);
-  assertEqual(team.length, 3);
-  assert(["137", "233"].includes(team[0]), "abre con un Porygon");
-  assertEqual(new Set(team).size, 3);
-  assertEqual(botTeam(index, 1200, 1, 5), team);
-  const cp = (ids) => ids.reduce((sum, id) => sum + makeFighter(id, rows[id]).cp, 0);
-  assert(cp(botTeam(index, 1200, 6, 5)) >= cp(team), "más nivel, no más flojo");
 });
 
 // ---- Ejecutar ------------------------------------------------------------

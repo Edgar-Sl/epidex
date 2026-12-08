@@ -1,5 +1,5 @@
 /**
- * Combates en Supabase: tu equipo, retos a amigos, buscar rival, resultados,
+ * Combates en Supabase: retos a amigos, buscar rival, resultados,
  * ranking y el canal en directo de cada combate. Las reglas (quién puede qué)
  * están en supabase/schema.sql, sección "Combates y ranking".
  *
@@ -11,7 +11,6 @@ import { client, state } from "./cloud.js";
 import { SITE } from "./config.js";
 import { battleIndex } from "../core/battle-data.js";
 import { dateInTimeZone, dateOverride } from "../core/dates.js";
-import { dailyCup } from "../core/league.js";
 
 async function rpc(name, args) {
   const sb = await client();
@@ -24,7 +23,7 @@ async function rpc(name, args) {
 
 let dataPromise = null;
 
-/** @returns {Promise<{index: Map<string, any>, names: Map<string, string>, cup: {date: string, id: string, types: string[]} | null}>} */
+/** @returns {Promise<{index: Map<string, any>, names: Map<string, string>, answers: import("../core/answer-index.js").Answer[], upcoming: Set<string>}>} */
 export function loadBattleData() {
   dataPromise ??= Promise.all([
     fetch(`${SITE.dataDir}/battle.json`).then((r) => {
@@ -39,7 +38,8 @@ export function loadBattleData() {
     return {
       index,
       names: new Map(answers.answers.map((a) => [a.id, a.name])),
-      cup: today ? dailyCup(schedule, today, index) : null,
+      /** Para el buscador de nombres del Duelo. */
+      answers: answers.answers,
       /** Dibujos del diario de hoy y de la próxima semana: no salen en el Duelo (no destripar). */
       upcoming: new Set(today ? schedule.days.filter((d) => d.date >= today).slice(0, 8).map((d) => d.puzzle) : []),
     };
@@ -50,35 +50,13 @@ export function loadBattleData() {
   return dataPromise;
 }
 
-// ---- Equipo (en este navegador y, con cuenta, en el servidor) --------------------
-
-const TEAM_KEY = "epidex:battle-team";
-
-export function readLocalTeam() {
-  try {
-    return JSON.parse(window.localStorage.getItem(TEAM_KEY) ?? "null");
-  } catch {
-    return null;
-  }
-}
-
-export function writeLocalTeam(ids) {
-  try {
-    window.localStorage.setItem(TEAM_KEY, JSON.stringify(ids));
-  } catch {
-    // Sin almacenamiento: el equipo dura lo que la visita.
-  }
-}
-
-/** Tu equipo y si sales en el ranking global, según el servidor. */
+/** Si sales en el ranking global, según el servidor. */
 export async function serverProfile() {
   const sb = await client();
-  const { data, error } = await sb.from("profiles").select("team, ranked").eq("id", state.user.id).single();
+  const { data, error } = await sb.from("profiles").select("ranked").eq("id", state.user.id).single();
   if (error) throw error;
   return data;
 }
-
-export const saveServerTeam = (ids) => rpc("set_team", { p_team: ids });
 
 export async function setRanked(ranked) {
   const sb = await client();
@@ -97,7 +75,6 @@ export const findMatch = () => rpc("find_match");
 export const leaveQueue = () => rpc("leave_queue");
 /** @param {"p1" | "p2" | "draw"} result */
 export const reportBattle = (id, result) => rpc("report_battle", { p_battle: id, p_result: result });
-export const recordTeamWin = (friendId) => rpc("record_team_win", { p_friend: friendId });
 export const heartbeat = () => rpc("heartbeat");
 
 /**

@@ -119,7 +119,7 @@ function setupDialogs(getGame) {
 
 let battleHubPromise = null;
 
-/** "Combate": equipo, combates y ranking (ui/battle-hub.js, import dinámico). */
+/** "Combate": combates y ranking (ui/battle-hub.js, import dinámico). */
 function battleHub() {
   battleHubPromise ??= import("./ui/battle-hub.js").then(({ createBattleHub }) =>
     createBattleHub({
@@ -133,7 +133,6 @@ function battleHub() {
       lang: LANG,
       dataDir: SITE.dataDir,
       toast,
-      getDex: () => dexStore.load(emptyDex()),
       openAccount: () => account?.open(),
     }),
   );
@@ -517,7 +516,7 @@ async function cloudBeforeStart() {
  * arriba del todo (si no, quedan al fondo, después de todas las regiones).
  */
 function placeMeChips() {
-  const wide = window.matchMedia("(min-width: 900px) and (min-height: 540px)");
+  const wide = window.matchMedia("(min-width: 900px) and (min-height: 540px), (min-width: 900px) and (hover: hover) and (pointer: fine)");
   const place = () => {
     const chips = [byId("home-trainer"), byId("home-friends"), byId("home-arena")];
     if (wide.matches) byId("home-dex-title").closest(".home-dex").prepend(...chips);
