@@ -160,9 +160,10 @@ def _ad_unit(site: SiteSettings, slot: str, style: str, extra: str = "") -> str:
 
 
 def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
-    """Huecos fijos para anuncios: nunca tapan el juego. Siguen las normas de AdSense
-    sobre anuncios fijos: como mucho uno fijo a la vista, vertical, ≤ 300 px de ancho
-    y solo en escritorio (en móvil, ninguno fijo).
+    """Huecos fijos para anuncios, que nunca tapan el juego.
+
+    Siguen las normas de AdSense sobre anuncios fijos: como mucho uno fijo a la vista,
+    vertical, de ≤ 300 px de ancho y solo en escritorio (en móvil, ninguno fijo).
 
     - ``ads_rails``: uno vertical fijo a la derecha, solo en pantallas anchas (la
       Pokédex se aparta para dejarle sitio, ver ``ui/fit.js``).

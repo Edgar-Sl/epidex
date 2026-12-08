@@ -119,7 +119,12 @@ def test_huecos_de_anuncios_solo_con_bloques(tmp_path):
 
     texts = {"ad_label": "Publicidad"}
     sin = SiteSettings.from_config({"adsense": "pub-1234567890123456"})
-    assert ad_slots(sin, texts) == {"ads_rails": "", "ads_top": "", "ads_bottom": "", "ads_push": ""}
+    assert ad_slots(sin, texts) == {
+        "ads_rails": "",
+        "ads_top": "",
+        "ads_bottom": "",
+        "ads_push": "",
+    }
     con = SiteSettings.from_config(
         {
             "adsense": "pub-1234567890123456",
