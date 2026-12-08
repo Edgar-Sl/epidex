@@ -55,7 +55,9 @@
     {
       "id": "986",
       "name": "Brute Bonnet",
-      "aliases": []
+      "aliases": [
+        "Furioseta"
+      ]
     },
     {
       "id": "951",
@@ -179,7 +181,9 @@
     {
       "id": "987",
       "name": "Flutter Mane",
-      "aliases": []
+      "aliases": [
+        "Melenaleteo"
+      ]
     },
     {
       "id": "996",
@@ -219,7 +223,9 @@
     {
       "id": "1020",
       "name": "Gouging Fire",
-      "aliases": []
+      "aliases": [
+        "Flamariete"
+      ]
     },
     {
       "id": "945",
@@ -229,7 +235,9 @@
     {
       "id": "984",
       "name": "Great Tusk",
-      "aliases": []
+      "aliases": [
+        "Colmilargo"
+      ]
     },
     {
       "id": "971",
@@ -249,52 +257,72 @@
     {
       "id": "1022",
       "name": "Iron Boulder",
-      "aliases": []
+      "aliases": [
+        "Ferromole"
+      ]
     },
     {
       "id": "991",
       "name": "Iron Bundle",
-      "aliases": []
+      "aliases": [
+        "Ferrosaco"
+      ]
     },
     {
       "id": "1023",
       "name": "Iron Crown",
-      "aliases": []
+      "aliases": [
+        "Ferrotesta"
+      ]
     },
     {
       "id": "992",
       "name": "Iron Hands",
-      "aliases": []
+      "aliases": [
+        "Ferropalmas"
+      ]
     },
     {
       "id": "993",
       "name": "Iron Jugulis",
-      "aliases": []
+      "aliases": [
+        "Ferrocuello"
+      ]
     },
     {
       "id": "1010",
       "name": "Iron Leaves",
-      "aliases": []
+      "aliases": [
+        "Ferroverdor"
+      ]
     },
     {
       "id": "994",
       "name": "Iron Moth",
-      "aliases": []
+      "aliases": [
+        "Ferropolilla"
+      ]
     },
     {
       "id": "995",
       "name": "Iron Thorns",
-      "aliases": []
+      "aliases": [
+        "Ferropúas"
+      ]
     },
     {
       "id": "990",
       "name": "Iron Treads",
-      "aliases": []
+      "aliases": [
+        "Ferrodada"
+      ]
     },
     {
       "id": "1006",
       "name": "Iron Valiant",
-      "aliases": []
+      "aliases": [
+        "Ferropaladín"
+      ]
     },
     {
       "id": "941",
@@ -444,7 +472,9 @@
     {
       "id": "1021",
       "name": "Raging Bolt",
-      "aliases": []
+      "aliases": [
+        "Electrofuria"
+      ]
     },
     {
       "id": "953",
@@ -459,12 +489,16 @@
     {
       "id": "1005",
       "name": "Roaring Moon",
-      "aliases": []
+      "aliases": [
+        "Bramaluna"
+      ]
     },
     {
       "id": "989",
       "name": "Sandy Shocks",
-      "aliases": []
+      "aliases": [
+        "Pelarena"
+      ]
     },
     {
       "id": "952",
@@ -474,7 +508,9 @@
     {
       "id": "985",
       "name": "Scream Tail",
-      "aliases": []
+      "aliases": [
+        "Colagrito"
+      ]
     },
     {
       "id": "944",
@@ -494,7 +530,9 @@
     {
       "id": "988",
       "name": "Slither Wing",
-      "aliases": []
+      "aliases": [
+        "Reptalada"
+      ]
     },
     {
       "id": "928",
@@ -586,7 +624,9 @@
     {
       "id": "1009",
       "name": "Walking Wake",
-      "aliases": []
+      "aliases": [
+        "Ondulagua"
+      ]
     },
     {
       "id": "940",

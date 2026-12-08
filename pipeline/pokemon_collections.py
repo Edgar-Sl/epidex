@@ -72,8 +72,27 @@ def species_names(rows: list[dict[str, str]], last_id: int = LAST_ID) -> dict[st
     }
 
 
-def aliases(item_id: str, name: str) -> list[str]:
-    """Formas de escribir el nombre sin signos: "Mr. Mime" -> "Mr Mime", "Ho-Oh" -> "Ho Oh"."""
+def local_names(
+    rows: list[dict[str, str]], lang: str = SPANISH, last_id: int = LAST_ID
+) -> dict[str, str]:
+    """Nombre de cada especie en otro idioma (``"1005" -> "Bramaluna"``).
+
+    En España casi todos se llaman igual que en inglés, pero no todos (los
+    Paradoja de Paldea, por ejemplo): se aceptan también como respuesta.
+    """
+    return {
+        f"{int(r['pokemon_species_id']):03d}": r["name"]
+        for r in rows
+        if r["local_language_id"] == lang and int(r["pokemon_species_id"]) <= last_id
+    }
+
+
+def aliases(item_id: str, name: str, local: str | None = None) -> list[str]:
+    """Otras formas de escribir el nombre.
+
+    Sin signos ("Mr. Mime" -> "Mr Mime", "Ho-Oh" -> "Ho Oh") y, si es distinto,
+    el nombre en español (``local``) con sus propias formas sin signos.
+    """
     found = []
     if "’" in name:  # el apóstrofo tipográfico no está en el teclado
         found.append(name.replace("’", "'"))
@@ -82,6 +101,8 @@ def aliases(item_id: str, name: str) -> list[str]:
         plain = " ".join(re.sub(r"[.'’:]", "", name).replace("-", " ").split())
         if plain != name:
             found.append(plain)
+    if local and local.casefold() != name.casefold():
+        found += [a for a in [local, *aliases("", local)] if a not in found]
     return found + [a for a in EXTRA_ALIASES.get(item_id, []) if a not in found]
 
 
@@ -186,7 +207,10 @@ def build_hints(
 
 
 def build_collections(
-    names: dict[str, str], species: list[dict[str, str]], last_id: int = LAST_ID
+    names: dict[str, str],
+    species: list[dict[str, str]],
+    last_id: int = LAST_ID,
+    spanish: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Una colección por generación y otra con todas (``all``)."""
     gen = {
@@ -196,7 +220,7 @@ def build_collections(
         pid: {
             "id": pid,
             "name": names[pid],
-            **({"aliases": a} if (a := aliases(pid, names[pid])) else {}),
+            **({"aliases": a} if (a := aliases(pid, names[pid], (spanish or {}).get(pid))) else {}),
         }
         for pid in sorted(names, key=int)
     }
@@ -258,7 +282,7 @@ def main() -> None:
     print(f"Guardado {HINTS} ({len(hints)} Pokémon)")
     for old in COLLECTIONS.glob("*.json"):
         old.unlink()
-    for col in build_collections(names, species):
+    for col in build_collections(names, species, spanish=local_names(species_names_rows)):
         path = COLLECTIONS / f"{col['id']}.json"
         lines = ",\n".join(f"    {json.dumps(i, ensure_ascii=False)}" for i in col["items"])
         head = json.dumps(
