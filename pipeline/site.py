@@ -364,8 +364,11 @@ def render_page(
         "analytics": analytics_tag(site) + adsense_tag(site),
         **ad_slots(site, texts),
         "boot": boot_script(site, lang),
+        # Con la ruta desde la propia página (sin contar con <base>): Cloudflare las
+        # copia a la cabecera Link (Early Hints) y ahí <base> no cuenta.
         "modulepreload": "\n  ".join(
-            f'<link rel="modulepreload" href="{html.escape(m)}">' for m in modules or []
+            f'<link rel="modulepreload" href="{"../" * path.count("/")}{html.escape(m)}">'
+            for m in modules or []
         ),
         "donate": donate_box(site, texts),
         "levels": " → ".join(str(k) for k in levels),

@@ -92,6 +92,12 @@ def test_modulos_a_precargar(tmp_path):
     (js / "suelto.js").write_text("")
     assert module_graph(js) == ["js/app/a.js", "js/b.js", "js/c.js"]
 
+    # En /es/ la ruta sube un nivel: Cloudflare la copia a la cabecera Link sin <base>.
+    site = SiteSettings(name="Juego", languages=("en", "es"))
+    page = lambda lang: render_page("{{modulepreload}}", site, lang, STRINGS, modules=["js/b.js"])  # noqa: E731
+    assert page("en") == '<link rel="modulepreload" href="js/b.js">'
+    assert page("es") == '<link rel="modulepreload" href="../js/b.js">'
+
 
 def test_adsense_script_ads_txt_y_privacidad(tmp_path):
     raw = {"languages": ["en", "es"], "adsense": " pub-1234567890123456 "}
