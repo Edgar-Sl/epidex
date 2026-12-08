@@ -77,6 +77,7 @@
   <script data-goatcounter="https://epidex.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1445222086320152" crossorigin="anonymous"></script>
 </head>
 <body>
+  <aside class="ad-top" data-label="Advertisement"><ins class="adsbygoogle" style="display:inline-block;width:320px;height:50px" data-ad-client="ca-pub-1445222086320152" data-ad-slot="8019681428"></ins></aside>
   <svg width="0" height="0" class="visually-hidden" aria-hidden="true">
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4.1"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></symbol>
     <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></symbol>
@@ -295,7 +296,7 @@
   </div>
 
   <aside class="ad-bottom" data-label="Advertisement"><ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-1445222086320152" data-ad-slot="8019681428" data-ad-format="horizontal" data-full-width-responsive="true"></ins></aside>
-  <aside class="ad-rail ad-rail-left" data-label="Advertisement"><ins class="adsbygoogle" style="display:inline-block;width:160px;height:600px" data-ad-client="ca-pub-1445222086320152" data-ad-slot="9977254211"></ins></aside><aside class="ad-rail ad-rail-right" data-label="Advertisement"><ins class="adsbygoogle" style="display:inline-block;width:160px;height:600px" data-ad-client="ca-pub-1445222086320152" data-ad-slot="9977254211"></ins></aside>
+  <aside class="ad-rail" data-label="Advertisement"><ins class="adsbygoogle" style="display:inline-block;width:160px;height:600px" data-ad-client="ca-pub-1445222086320152" data-ad-slot="9977254211"></ins></aside>
 
   <!-- Contenido para leer (y para los buscadores): qué es, cómo se juega y preguntas frecuentes. -->
   <main class="about">
@@ -391,6 +392,6 @@
     </form>
     <div id="stats-body" class="stats"></div>
   </dialog>
-  <script>document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {if (ins.getClientRects().length) (window.adsbygoogle = window.adsbygoogle || []).push({});});</script>
+  <script>document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {if (!ins.getClientRects().length) return ins.parentElement.remove();(window.adsbygoogle = window.adsbygoogle || []).push({});});</script>
 </body>
 </html>

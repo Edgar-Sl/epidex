@@ -491,18 +491,38 @@
 }
 
 /*
- * Anuncios (solo si [site] ad_slot_* está puesto). Nunca tapan el juego:
+ * Anuncios (solo si [site] ad_slot_* está puesto). Nunca tapan el juego y siguen las
+ * normas de AdSense (un solo anuncio fijo, vertical y solo en escritorio):
+ *  - .ad-top: un 320×50 arriba del todo, solo en móvil (no fijo: se va al bajar).
  *  - .ad-bottom: un banner bajo la Pokédex, al hacer scroll.
- *  - .ad-rail: uno vertical fijo a cada lado, en pantallas anchas; ui/fit.js encoge la
- *    Pokédex lo que marque --rail-space para que no se toquen.
+ *  - .ad-rail: uno vertical fijo a la derecha, en pantallas anchas; la Pokédex se
+ *    aparta (padding) y ui/fit.js la encoge lo que marque --rail-space.
  * Si Google no tiene anuncio, el hueco desaparece; el rótulo solo sale con anuncio.
  */
+.ad-top {
+  min-height: 66px;
+  margin: max(6px, env(safe-area-inset-top)) auto -4px;
+  text-align: center;
+  line-height: 0;
+}
+
+.ad-top::before {
+  line-height: 1.4;
+}
+
+@media (min-width: 900px) and (min-height: 540px) {
+  .ad-top {
+    display: none;
+  }
+}
+
 .ad-bottom {
   width: min(100% - 24px, 970px);
   margin: 4px auto 28px;
   text-align: center;
 }
 
+.ad-top::before,
 .ad-bottom::before,
 .ad-rail::before {
   content: attr(data-label);
@@ -515,11 +535,13 @@
   color: rgba(0, 0, 0, 0.45);
 }
 
+.ad-top:has(ins[data-ad-status="filled"])::before,
 .ad-bottom:has(ins[data-ad-status="filled"])::before,
 .ad-rail:has(ins[data-ad-status="filled"])::before {
   display: block;
 }
 
+.ad-top:has(ins[data-ad-status="unfilled"]),
 .ad-bottom:has(ins[data-ad-status="unfilled"]),
 .ad-rail:has(ins[data-ad-status="unfilled"]) {
   display: none;
@@ -531,7 +553,8 @@
 
 @media (min-width: 1200px) and (min-height: 700px) {
   body:has(.ad-rail) {
-    --rail-space: 400px; /* 2 × (160 de anuncio + 40 de aire) */
+    --rail-space: 220px; /* 160 de anuncio + 60 de aire */
+    padding-right: calc(24px + var(--rail-space));
   }
 
   .ad-rail {
@@ -544,17 +567,7 @@
     text-align: center;
   }
 
-  .ad-rail-left {
-    left: 20px;
-  }
-
-  .ad-rail-right {
-    right: 20px;
-  }
-
-  /* El texto de abajo y el banner tampoco pasan por debajo de los laterales. */
-  body:has(.ad-rail) .about,
-  body:has(.ad-rail) .ad-bottom {
-    max-width: calc(100vw - var(--rail-space));
+  .ad-rail {
+    right: 24px;
   }
 }

@@ -160,26 +160,27 @@ def _ad_unit(site: SiteSettings, slot: str, style: str, extra: str = "") -> str:
 
 
 def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
-    """Huecos fijos para anuncios: nunca tapan el juego.
+    """Huecos fijos para anuncios: nunca tapan el juego. Siguen las normas de AdSense
+    sobre anuncios fijos: como mucho uno fijo a la vista, vertical, ≤ 300 px de ancho
+    y solo en escritorio (en móvil, ninguno fijo).
 
-    - ``ads_rails``: uno vertical a cada lado, solo en pantallas anchas (la Pokédex
-      se encoge para dejarles sitio, ver ``ui/fit.js``).
+    - ``ads_rails``: uno vertical fijo a la derecha, solo en pantallas anchas (la
+      Pokédex se aparta para dejarle sitio, ver ``ui/fit.js``).
+    - ``ads_top``: un 320×50 arriba del todo, solo en móvil, dentro de la página.
     - ``ads_bottom``: uno horizontal bajo la Pokédex, al hacer scroll.
 
-    Si Google no tiene anuncio que poner, el hueco se esconde (CSS).
+    Si Google no tiene anuncio que poner, el hueco se esconde (CSS). Los huecos que
+    no se ven en esa pantalla se quitan antes de pedir anuncios.
     """
-    out = {"ads_rails": "", "ads_bottom": "", "ads_push": ""}
+    out = {"ads_rails": "", "ads_top": "", "ads_bottom": "", "ads_push": ""}
     if not site.adsense:
         return out
     label = html.escape(texts.get("ad_label", "Ad"))
     units = 0
     if site.ad_slot_side:
         unit = _ad_unit(site, site.ad_slot_side, "display:inline-block;width:160px;height:600px")
-        out["ads_rails"] = "".join(
-            f'<aside class="ad-rail ad-rail-{side}" data-label="{label}">{unit}</aside>'
-            for side in ("left", "right")
-        )
-        units += 2
+        out["ads_rails"] = f'<aside class="ad-rail" data-label="{label}">{unit}</aside>'
+        units += 1
     if site.ad_slot_bottom:
         unit = _ad_unit(
             site,
@@ -188,13 +189,15 @@ def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
             ' data-ad-format="horizontal" data-full-width-responsive="true"',
         )
         out["ads_bottom"] = f'<aside class="ad-bottom" data-label="{label}">{unit}</aside>'
-        units += 1
+        top = _ad_unit(site, site.ad_slot_bottom, "display:inline-block;width:320px;height:50px")
+        out["ads_top"] = f'<aside class="ad-top" data-label="{label}">{top}</aside>'
+        units += 2
     if units:
-        # Solo se piden los huecos que se ven (en móvil los laterales están ocultos).
-        # push({}) rellena el siguiente <ins> vacío en orden: el de abajo va antes.
+        # Los huecos que no se ven en esta pantalla (el lateral en móvil, el de arriba
+        # en escritorio) se quitan; push({}) rellena los <ins> que quedan, en orden.
         out["ads_push"] = (
             "<script>document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {"
-            "if (ins.getClientRects().length) "
+            "if (!ins.getClientRects().length) return ins.parentElement.remove();"
             "(window.adsbygoogle = window.adsbygoogle || []).push({});"
             "});</script>"
         )

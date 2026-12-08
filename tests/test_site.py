@@ -119,7 +119,7 @@ def test_huecos_de_anuncios_solo_con_bloques(tmp_path):
 
     texts = {"ad_label": "Publicidad"}
     sin = SiteSettings.from_config({"adsense": "pub-1234567890123456"})
-    assert ad_slots(sin, texts) == {"ads_rails": "", "ads_bottom": "", "ads_push": ""}
+    assert ad_slots(sin, texts) == {"ads_rails": "", "ads_top": "", "ads_bottom": "", "ads_push": ""}
     con = SiteSettings.from_config(
         {
             "adsense": "pub-1234567890123456",
@@ -129,7 +129,8 @@ def test_huecos_de_anuncios_solo_con_bloques(tmp_path):
         }
     )
     out = ad_slots(con, texts)
-    assert out["ads_rails"].count('data-ad-slot="111"') == 2
+    assert out["ads_rails"].count('data-ad-slot="111"') == 1  # AdSense: un solo fijo
+    assert "width:320px;height:50px" in out["ads_top"]
     assert (
         'data-ad-slot="222"' in out["ads_bottom"] and 'data-label="Publicidad"' in out["ads_bottom"]
     )
