@@ -126,17 +126,17 @@ combate, con dos pestañas:
 Es el juego diario, pero a dos: cada combate es una tanda de epiciclos más.
 
 - **El dibujo**: en cada ronda sale un Pokémon al azar dibujado con epiciclos, por pasos, con
-  los mismos círculos que el diario (6, 10, 16, 24, 40 y 64).
+  algunos de los círculos del diario (6, 16, 40 y 64), para que sea rápido.
 - **Un intento por paso**: los dos escribís un Pokémon (con el mismo buscador que el diario) o
-  pasáis. No hay prisa: cada paso dura hasta 20 s y acaba en cuanto habéis respondido los dos.
+  pasáis. No hay prisa: cada paso dura hasta 12 s y acaba en cuanto habéis respondido los dos.
   Solo se ve si el rival ya ha respondido; qué ha dicho, al acabar el paso. Fallar no quita vida
   y el Pokémon fallado ya no se sugiere en esa ronda.
-- **Daño**: acertar quita al rival 40, 34, 28, 22, 16 o 12 PS según el paso. Si acertáis los
+- **Daño**: acertar quita al rival 50, 40, 30 o 20 PS según el paso. Si acertáis los
   dos en el mismo paso, pegáis los dos y el más rápido suma +5.
 - **Última oportunidad**: si nadie lo saca con 64 círculos, salen cuatro nombres (uno del mismo
-  tipo, para que no sea regalado) y el bueno quita 8 PS.
+  tipo, para que no sea regalado) y el bueno quita 15 PS.
 - **Respuesta**: al acabar la ronda se ve el dibujo entero, el Pokémon y su nombre.
-- Los dos empezáis con 100 PS. Gana quien deja al otro a 0; tras 12 rondas, quien tenga más.
+- Los dos empezáis con 100 PS. Gana quien deja al otro a 0; tras 6 rondas, quien tenga más.
 - **Sin destripes**: no salen los Pokémon del diario de hoy ni de la próxima semana.
 - **Contra trampas, online**: el anfitrión no le manda al invitado qué dibujo es (con su id se
   sabría la respuesta), sino solo los círculos del paso en que estáis; el nombre viaja al

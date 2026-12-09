@@ -670,7 +670,7 @@ test("duelo: misma semilla y mismos inputs, mismo combate, y siempre acaba", () 
   assertEqual(a.state.phase, "over");
   assertEqual(a.log, b.log);
   assert(["ko", "rounds"].includes(a.state.reason), a.state.reason);
-  assert(a.state.round.n <= MAX_ROUNDS + 1, "como mucho 12 rondas");
+  assert(a.state.round.n <= MAX_ROUNDS + 1, "como mucho MAX_ROUNDS rondas");
 });
 
 test("duelo: rendirse y snapshot para la máquina del invitado", () => {

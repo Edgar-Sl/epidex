@@ -11,14 +11,14 @@
 import { CIRCLES, TICK_MS } from "./battle.js";
 
 /**
- * Por nivel: probabilidad de reconocerlo en cada paso (6, 10, 16, 24, 40 y 64
+ * Por nivel: probabilidad de reconocerlo en cada paso (6, 16, 40 y 64
  * círculos), de acertar con las opciones, cuánto piensa como mínimo (ms) y la
  * probabilidad de responder en cada turno a partir de ahí.
  */
 export const LEVELS = {
-  easy: { know: [0.02, 0.06, 0.15, 0.3, 0.5, 0.65], options: 0.7, think: 6000, rate: 0.06 },
-  normal: { know: [0.05, 0.14, 0.3, 0.5, 0.72, 0.85], options: 0.85, think: 4500, rate: 0.08 },
-  hard: { know: [0.1, 0.24, 0.45, 0.66, 0.85, 0.95], options: 0.95, think: 3000, rate: 0.1 },
+  easy: { know: [0.02, 0.15, 0.5, 0.65], options: 0.7, think: 6000, rate: 0.06 },
+  normal: { know: [0.05, 0.3, 0.72, 0.85], options: 0.85, think: 4500, rate: 0.08 },
+  hard: { know: [0.1, 0.45, 0.85, 0.95], options: 0.95, think: 3000, rate: 0.1 },
 };
 
 /**
@@ -52,7 +52,7 @@ export function aiInputs(state, side, level = "normal", rand = Math.random) {
   if (r.id && rand() < cfg.know[stage]) return [{ side, type: "guess", id: r.id, ms }];
   // No lo reconoce: con pocos círculos suele pasar; con muchos, prueba suerte.
   const pool = state.pool ?? [];
-  if (pool.length && rand() < 0.25 + stage * 0.1) {
+  if (pool.length && rand() < 0.25 + stage * 0.15) {
     let other = pool[Math.floor(rand() * pool.length)];
     if (other.id === r.id) other = pool[(pool.indexOf(other) + 1) % pool.length];
     return [{ side, type: "guess", id: other.id, ms }];

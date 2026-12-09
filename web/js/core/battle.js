@@ -32,23 +32,23 @@
 
 export const TICK_MS = 250;
 const ms = (n) => Math.round(n / TICK_MS);
-/** Círculos de cada paso (los del juego diario). */
-export const CIRCLES = [6, 10, 16, 24, 40, 64];
+/** Círculos de cada paso (algunos de los del juego diario, para que sea corto). */
+export const CIRCLES = [6, 16, 40, 64];
 /** Daño de un acierto en cada paso, y con las opciones. */
-export const DAMAGE = [40, 34, 28, 22, 16, 12];
-export const OPTION_DAMAGE = 8;
+export const DAMAGE = [50, 40, 30, 20];
+export const OPTION_DAMAGE = 15;
 /** Si aciertan los dos en el mismo paso, el más rápido suma esto. */
 export const FAST_BONUS = 5;
 export const HP = 100;
-export const MAX_ROUNDS = 12;
+export const MAX_ROUNDS = 6;
 /** Tiempo para pensar en cada paso (acaba antes si responden los dos). */
-export const STAGE_MS = 20000;
+export const STAGE_MS = 12000;
 export const STAGE_TICKS = ms(STAGE_MS);
-export const OPTIONS_MS = 10000;
+export const OPTIONS_MS = 8000;
 export const OPTIONS_TICKS = ms(OPTIONS_MS);
-export const READY_TICKS = ms(2500);
-export const RESULT_TICKS = ms(1750);
-export const REVEAL_TICKS = ms(3000);
+export const READY_TICKS = ms(1500);
+export const RESULT_TICKS = ms(1250);
+export const REVEAL_TICKS = ms(2000);
 /** Margen para las respuestas que llegan tarde por la red. */
 export const GRACE_TICKS = 3;
 /** Lo más que se cree a un jugador que dice haber contestado antes de lo que ve el motor. */
