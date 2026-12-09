@@ -82,6 +82,25 @@ def test_arranque_solo_redirige_desde_el_idioma_principal():
     assert "</" not in en.removesuffix("</script>")
 
 
+def test_redireccion_de_idioma_absoluta_con_dominio():
+    # Relativa ("es/"), abierta desde /en/ saltaba sin fin a /en/es/es/...
+    con = boot_script(SiteSettings(url="https://x.test/", languages=("en", "es")), "en")
+    sin = boot_script(SiteSettings(languages=("en", "es")), "en")
+    assert 'location.replace("/"+w' in con
+    assert 'location.replace(""+w' in sin
+
+
+def test_datos_estructurados_con_nombre_y_logo():
+    site = SiteSettings(name="Juego", url="https://x.test/", languages=("en", "es"))
+    data = json.loads(render_page("{{json_ld}}", site, "es", STRINGS))
+    types = {node["@type"]: node for node in data["@graph"]}
+    assert types["WebSite"]["name"] == "Juego" and types["WebSite"]["url"] == "https://x.test/"
+    assert types["Organization"]["logo"] == "https://x.test/icon-512.png"
+    assert types["VideoGame"]["url"] == "https://x.test/es/"
+    sin_dominio = json.loads(render_page("{{json_ld}}", SiteSettings(name="Juego"), "en", STRINGS))
+    assert sin_dominio["@type"] == "VideoGame"
+
+
 def test_modulos_a_precargar(tmp_path):
     js = tmp_path / "js"
     (js / "app").mkdir(parents=True)

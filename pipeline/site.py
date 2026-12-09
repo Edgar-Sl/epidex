@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -124,9 +125,37 @@ def json_ld(site: SiteSettings, lang: str, texts: dict[str, Any]) -> str:
         "gamePlatform": texts.get("platform", "Web"),
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
     }
+    data: dict[str, Any] = game
     if site.url:
-        game["url"] = site.absolute(site.path(lang))
-    return json.dumps(game, ensure_ascii=False).replace("</", "<\\/")
+        url = site.absolute(site.path(lang))
+        home = site.absolute("")
+        game["url"] = url
+        game["image"] = site.absolute("icon-512.png")
+        # WebSite: el nombre que Google pone encima del resultado («Epidex» y no
+        # «epidex.app»). Organization: el logo. El icono del resultado es el favicon.
+        data = {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "WebSite",
+                    "@id": f"{home}#website",
+                    "name": site.name,
+                    "alternateName": [site.url.split("//", 1)[-1].rstrip("/")],
+                    "url": home,
+                    "inLanguage": list(site.languages),
+                },
+                {
+                    "@type": "Organization",
+                    "@id": f"{home}#organization",
+                    "name": site.name,
+                    "url": home,
+                    "logo": site.absolute("icon-512.png"),
+                    **({"sameAs": [site.donate_url]} if site.donate_url else {}),
+                },
+                {k: v for k, v in game.items() if k != "@context"},
+            ],
+        }
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
 
 
 ADSENSE_ID = re.compile(r"^ca-pub-\d{10,20}$")
@@ -262,13 +291,16 @@ def boot_script(site: SiteSettings, lang: str) -> str:
     redirect = ""
     if lang == site.languages[0] and len(site.languages) > 1:
         langs = json.dumps(list(site.languages))
+        # Con dominio, a la ruta absoluta ("/es/"): relativa ("es/"), si esta página
+        # se abría desde otra ruta (/en/...), saltaba sin fin a /en/es/es/...
+        root = json.dumps(urlsplit(site.url).path or "/" if site.url else "")
         redirect = (
             f"var L={langs},w=null;"
             'try{w=localStorage.getItem("epidex:lang")}catch(e){}'
             "if(L.indexOf(w)<0){w=null;var n=navigator.languages||[navigator.language];"
             "for(var i=0;i<n.length&&!w;i++){var c=String(n[i]).slice(0,2).toLowerCase();"
             "if(L.indexOf(c)>=0)w=c}}"
-            "if(w&&w!==L[0]){location.replace(w+'/'+location.search+location.hash);return}"
+            f"if(w&&w!==L[0]){{location.replace({root}+w+'/'+location.search+location.hash);return}}"
         )
     return (
         "<script>(function(){"

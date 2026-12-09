@@ -5,10 +5,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   
-  <script>(function(){var L=["en", "es"],w=null;try{w=localStorage.getItem("epidex:lang")}catch(e){}if(L.indexOf(w)<0){w=null;var n=navigator.languages||[navigator.language];for(var i=0;i<n.length&&!w;i++){var c=String(n[i]).slice(0,2).toLowerCase();if(L.indexOf(c)>=0)w=c}}if(w&&w!==L[0]){location.replace(w+'/'+location.search+location.hash);return}function p(h){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='data/'+h;document.head.appendChild(l)}p('collections.json');var m=new URLSearchParams(location.search).get('modo');if(m&&/^[a-z0-9_-]+$/i.test(m)){p(m+'/schedule.json');p(m+'/answers.json')}})()</script>
+  <script>(function(){var L=["en", "es"],w=null;try{w=localStorage.getItem("epidex:lang")}catch(e){}if(L.indexOf(w)<0){w=null;var n=navigator.languages||[navigator.language];for(var i=0;i<n.length&&!w;i++){var c=String(n[i]).slice(0,2).toLowerCase();if(L.indexOf(c)>=0)w=c}}if(w&&w!==L[0]){location.replace("/"+w+'/'+location.search+location.hash);return}function p(h){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='data/'+h;document.head.appendChild(l)}p('collections.json');var m=new URLSearchParams(location.search).get('modo');if(m&&/^[a-z0-9_-]+$/i.test(m)){p(m+'/schedule.json');p(m+'/answers.json')}})()</script>
   <title>Epidex · Who&#x27;s That Pokémon? Daily Silhouette Guessing Game</title>
   <meta name="description" content="Free daily Pokémon guessing game: name the Pokémon from a silhouette drawn by spinning circles (Fourier series). A daily puzzle for each generation, Gen I to IX, or all mixed. 6 tries, share your score.">
   <meta name="theme-color" content="#dc2f2f">
+  <!-- Color de fondo ya en el HTML: mientras llega el CSS (móvil lento) no se ve una pantalla blanca. -->
+  <style>html{background:#ffcb05}</style>
   <meta name="application-name" content="Epidex">
   <link rel="canonical" href="https://epidex.app/">
   <meta property="og:url" content="https://epidex.app/">
@@ -29,7 +31,10 @@
   <meta name="twitter:title" content="Epidex · Who&#x27;s That Pokémon? Daily Silhouette Guessing Game">
   <meta name="twitter:description" content="Free daily Pokémon guessing game: name the Pokémon from a silhouette drawn by spinning circles (Fourier series). A daily puzzle for each generation, Gen I to IX, or all mixed. 6 tries, share your score.">
   <meta name="twitter:image" content="https://epidex.app/og/epidex.png">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
   <link rel="preload" href="fonts/m-plus-rounded-1c-900-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/dotgothic16-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/fonts.css">
@@ -73,7 +78,7 @@
   <link rel="modulepreload" href="js/ui/keyboard.js">
   <link rel="modulepreload" href="js/ui/stats-view.js">
   <link rel="modulepreload" href="js/ui/toast.js">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Epidex", "description": "Free daily Pokémon guessing game: name the Pokémon from a silhouette drawn by spinning circles (Fourier series). A daily puzzle for each generation, Gen I to IX, or all mixed. 6 tries, share your score.", "genre": ["Puzzle", "Daily game", "Trivia"], "inLanguage": "en", "isAccessibleForFree": true, "playMode": "SinglePlayer", "applicationCategory": "Game", "operatingSystem": "Web", "gamePlatform": "Web browser", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "url": "https://epidex.app/"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://epidex.app/#website", "name": "Epidex", "alternateName": ["epidex.app"], "url": "https://epidex.app/", "inLanguage": ["en", "es"]}, {"@type": "Organization", "@id": "https://epidex.app/#organization", "name": "Epidex", "url": "https://epidex.app/", "logo": "https://epidex.app/icon-512.png", "sameAs": ["https://ko-fi.com/epidex"]}, {"@type": "VideoGame", "name": "Epidex", "description": "Free daily Pokémon guessing game: name the Pokémon from a silhouette drawn by spinning circles (Fourier series). A daily puzzle for each generation, Gen I to IX, or all mixed. 6 tries, share your score.", "genre": ["Puzzle", "Daily game", "Trivia"], "inLanguage": "en", "isAccessibleForFree": true, "playMode": "SinglePlayer", "applicationCategory": "Game", "operatingSystem": "Web", "gamePlatform": "Web browser", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "url": "https://epidex.app/", "image": "https://epidex.app/icon-512.png"}]}</script>
   <script data-goatcounter="https://epidex.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1445222086320152" crossorigin="anonymous"></script>
 </head>
 <body>

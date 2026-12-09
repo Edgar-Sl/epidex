@@ -1,0 +1,6 @@
+# Redirecciones de Cloudflare Pages. El inglés está en la raíz, no en /en/:
+# sin esto, /en/ servía la portada con rutas relativas rotas y, con el navegador
+# en español, saltaba sin fin a /en/es/es/es/...
+/en      /        301
+/en/     /        301
+/en/*    /:splat  301
