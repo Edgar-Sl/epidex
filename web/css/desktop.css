@@ -26,13 +26,18 @@
   body {
     display: grid;
     place-items: center;
+    /* Con Ctrl + la Pokédex puede pasar del alto de la ventana: que no se corte por arriba. */
+    place-items: safe center;
     padding: 32px 24px 40px;
   }
 
   .device {
     --flap-drop: 72px; /* la tapa derecha empieza más abajo, como en la Pokédex */
-    /* Tamaño de diseño fijo: ui/fit.js lo amplía o reduce con zoom para llenar la ventana. */
+    /* Tamaño de diseño: ui/fit.js lo ensancha (hasta 1400) para aprovechar las
+       pantallas anchas y lo amplía o reduce con zoom para llenar la ventana. El
+       alto mínimo es la caja de diseño de fit.js: menú y partida miden lo mismo. */
     width: 1040px;
+    min-height: 880px;
     flex: none;
     margin: 0;
     padding: 0;
@@ -74,9 +79,10 @@
     box-shadow: 0 8px 0 var(--outline);
   }
 
-  /* Pantalla: todo el ancho de su mitad (el zoom se encarga de que quepa en la ventana). */
+  /* Pantalla: todo el ancho de su mitad, hasta lo que cabe de alto en la caja de diseño
+     (con la Pokédex ensanchada, si no, el dibujo la haría más alta que el menú). */
   .screen {
-    width: 100%;
+    width: min(100%, 600px);
   }
 
   /* Menú principal: regiones a la izquierda (2 columnas) y tu Pokédex a la derecha. */
@@ -505,6 +511,16 @@
   margin: max(6px, env(safe-area-inset-top)) auto 12px;
   text-align: center;
   line-height: 0;
+}
+
+/* Sin anuncio servido (p. ej. mientras AdSense revisa la web) no ocupa nada: el
+   bloque sigue ahí, con su tamaño, para que Google pueda rellenarlo, pero recortado
+   a 0 de alto. En cuanto llega un anuncio ("filled"), se abre. */
+.ad-top:not(:has(ins[data-ad-status="filled"])) {
+  min-height: 0;
+  height: 0;
+  margin-block: 0;
+  overflow: hidden;
 }
 
 .ad-top::before {

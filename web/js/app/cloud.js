@@ -55,6 +55,8 @@ export const state = {
 };
 
 const LAST_SYNC_KEY = "epidex:last-sync"; // {user, t}: la última sincronización buena
+/** Sincronizado hace menos de esto: al abrir otra página no se vuelve a sincronizar. */
+const SKIP_SYNC_MS = 2 * 60 * 1000;
 
 /**
  * ¿Se sincronizó esta cuenta en este navegador hace menos de `ms`? Al pasar del
@@ -176,7 +178,10 @@ export async function init() {
   cleanUrl();
   await setUser(data.session?.user ?? null);
   let changes = 0;
-  if (state.user) changes = await sync().catch(() => 0);
+  // Al cambiar de página (menú -> partida -> menú) no hace falta volver a traerlo
+  // todo: si se sincronizó hace nada, se usa lo guardado. Al volver a la pestaña y
+  // al acabar una partida se sincroniza igual (main.js).
+  if (state.user && (freshSignIn || !syncedWithin(SKIP_SYNC_MS))) changes = await sync().catch(() => 0);
   // Con ?code= pero sin sesión: suele ser el enlace de confirmación abierto en
   // otro dispositivo o navegador. La cuenta ya está confirmada: basta con entrar.
   const confirmedElsewhere = params.has("code") && !state.user && !urlError;
