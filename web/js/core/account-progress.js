@@ -10,6 +10,7 @@
 
 import { emptyDex, recordInDex } from "./dex.js";
 import { emptyStats, recordResult } from "./stats.js";
+import { sameJson } from "./sync.js";
 
 /**
  * @typedef {Object} ResultRow  Una fila de `results`.
@@ -30,7 +31,10 @@ import { emptyStats, recordResult } from "./stats.js";
  * @returns {Record<string, any>} {"gen1:stats": …, "pokedex:dex": …, "gen1:game": …}
  */
 export function deriveProgress(rows, names, maxAttempts = 6) {
-  const sorted = [...rows].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  // Por fecha y, el mismo día, por modo: el servidor no da las filas siempre en el
+  // mismo orden y la Pokédex saldría cada vez con otro orden (y parecería un cambio).
+  const order = (r) => `${r.date}|${r.mode}|${r.answer}`;
+  const sorted = [...rows].sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
   const out = {};
   let dex = emptyDex();
   /** Última partida de cada modo (la que se guarda como "<modo>:game"). */
@@ -92,15 +96,14 @@ export function progressToWrite(local, derived) {
       if (mine && mine.date > value.date) continue;
       if (mine && mine.date === value.date && mine.status !== "playing" && mine.puzzleId === value.puzzleId) {
         // Ya acabada aquí: la del servidor manda (es la que cuenta), pero si es igual no se toca.
-        if (JSON.stringify(mine.attempts) === JSON.stringify(value.attempts)) continue;
+        if (sameJson(mine.attempts, value.attempts)) continue;
       }
     }
-    if (JSON.stringify(local[key]) !== JSON.stringify(value)) changed[key] = value;
+    if (!sameJson(local[key], value)) changed[key] = value;
   }
   // Modos con estadísticas aquí pero sin ninguna partida en la cuenta: a cero.
-  const empty = JSON.stringify(emptyStats());
   for (const key of Object.keys(local)) {
-    if (key.endsWith(":stats") && !(key in derived) && JSON.stringify(local[key]) !== empty) {
+    if (key.endsWith(":stats") && !(key in derived) && !sameJson(local[key], emptyStats())) {
       changed[key] = emptyStats();
     }
   }

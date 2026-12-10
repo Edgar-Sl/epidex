@@ -490,6 +490,24 @@ test("progressToWrite: la cuenta manda, salvo una partida local más reciente", 
   assertEqual(Object.keys(progressToWrite(after, derived)), []);
 });
 
+test("sincronizar: el orden de las claves de la base de datos no cuenta como cambio", () => {
+  // jsonb (Postgres) devuelve {"id","type"} aunque se guardara {"type","id"}: antes
+  // salía «Progreso actualizado desde tu cuenta» cada vez que se cambiaba de página.
+  const game = { number: 3, levels: [6, 10, 16, 24, 40, 64], attempts: [{ type: "guess", id: "004" }], hint: "type" };
+  const fromDb = { hint: "type", levels: game.levels, number: 3, attempts: [{ id: "004", type: "guess" }] };
+  const rows = ROWS.map((r) => (r.game ? { ...r, game } : r));
+  const local = deriveProgress(rows, NAMES);
+  const server = deriveProgress(rows.map((r) => (r.game ? { ...r, game: fromDb } : r)), NAMES);
+  assertEqual(Object.keys(progressToWrite(local, server)), []);
+  // El orden en que llegan las filas tampoco (la Pokédex salía con otro orden).
+  const shuffled = deriveProgress([...ROWS].reverse(), NAMES);
+  assertEqual(Object.keys(progressToWrite(deriveProgress(ROWS, NAMES), shuffled)), []);
+  // Ni en las partidas a medias.
+  const playing = { date: "2026-11-22", status: "playing", attempts: [{ type: "guess", id: "004" }] };
+  const playingDb = { status: "playing", date: "2026-11-22", attempts: [{ id: "004", type: "guess" }] };
+  assertEqual(mergeProgress({ "gen1:game": playing }, { "gen1:game": playingDb }), {});
+});
+
 test("guestItems y playingGames", () => {
   const local = {
     "gen1:stats": { history: { "2026-11-20": "3", "2026-11-21": "fail" } },

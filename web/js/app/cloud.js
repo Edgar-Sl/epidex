@@ -19,7 +19,7 @@ import { GOOGLE_CLIENT_ID, SUPABASE, accountsEnabled } from "./account-config.js
 import { SITE } from "./config.js";
 import { readProgress } from "./progress.js";
 import { deriveProgress, guestItems, playingGames, progressToWrite } from "../core/account-progress.js";
-import { isSyncedKey, mergeProgress } from "../core/sync.js";
+import { isSyncedKey, mergeProgress, sameJson } from "../core/sync.js";
 import { cleanName, fallbackName } from "../core/avatar.js";
 
 const PREFIX = "epidex:v1:"; // el de app/storage.js
@@ -50,7 +50,26 @@ export const state = {
   syncError: false,
   recovery: false, // vuelve del correo para poner una contraseña nueva
   imported: 0, // días de invitado añadidos a la cuenta en esta visita
+  /** @type {string[]} Claves que cambió la última sincronización ("gen1:game"...). */
+  changedKeys: [],
 };
+
+const LAST_SYNC_KEY = "epidex:last-sync"; // {user, t}: la última sincronización buena
+
+/**
+ * ¿Se sincronizó esta cuenta en este navegador hace menos de `ms`? Al pasar del
+ * menú a una partida (otra página) no hace falta volver a esperar a la nube.
+ * @param {number} ms
+ */
+export function syncedWithin(ms) {
+  try {
+    const last = JSON.parse(window.localStorage.getItem(LAST_SYNC_KEY) ?? "null");
+    const auth = window.localStorage.getItem(AUTH_KEY) ?? "";
+    return Boolean(last?.user && auth.includes(last.user) && Date.now() - last.t < ms && Date.now() >= last.t);
+  } catch {
+    return false;
+  }
+}
 
 /** Avisa a la interfaz de cualquier cambio de `state`. */
 export const events = new EventTarget();
@@ -309,13 +328,19 @@ async function syncNow() {
     writeLocal(arrived);
     count += Object.keys(arrived).length;
     const mine = playingGames(readProgress());
-    if (JSON.stringify(mine) !== JSON.stringify(remote)) {
+    if (!sameJson(mine, remote)) {
       const { error: upError } = await sb.from("progress").upsert({ user_id: user.id, data: mine });
       if (upError) throw upError;
     }
 
     state.lastSync = Date.now();
     state.syncError = false;
+    state.changedKeys = [...Object.keys(changed), ...Object.keys(arrived)];
+    try {
+      window.localStorage.setItem(LAST_SYNC_KEY, JSON.stringify({ user: user.id, t: state.lastSync }));
+    } catch {
+      // Sin almacenamiento: la próxima página volverá a esperar a la nube.
+    }
     return count;
   } catch (error) {
     console.warn("No se pudo sincronizar:", error);

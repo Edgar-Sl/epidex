@@ -252,6 +252,18 @@
   display: none; /* este juego tiene un único modo */
 }
 
+/* «Encendiendo la Pokédex…»: solo si tarda. En una carga normal (menos de 0,7 s)
+   no llega a verse y la partida aparece sin parpadeo. */
+#loading {
+  animation: loading-in 0.2s 0.7s both;
+}
+
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .panel-msg {
   padding: 22px 16px;
   border: 3px solid var(--outline);

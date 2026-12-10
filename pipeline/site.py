@@ -286,6 +286,8 @@ STALL_MS = 3000
 # Al tocar un enlace propio: si en NAV_RETRY_MS no se ha ido de la página (la
 # petición ni empezó a llegar), se vuelve a pedir.
 NAV_RETRY_MS = 4000
+# Reintentos por dirección en 2 minutos (luego se deja, para no recargar sin fin).
+RETRIES = 3
 
 
 def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None = None) -> str:
@@ -293,7 +295,8 @@ def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None =
 
     - Vigila que la página llegue entera (``STALL_MS``) y que los enlaces propios
       naveguen (``NAV_RETRY_MS``): si algo se queda colgado, lo vuelve a pedir. Como
-      mucho una vez por minuto y dirección (``sessionStorage``): nunca en bucle.
+      mucho ``RETRIES`` veces en 2 minutos por dirección (``sessionStorage``): nunca
+      en bucle. También recarga si una hoja de estilos no ha llegado.
     - En la página del idioma principal, primera visita con el navegador en otro
       idioma: salta a esa versión ya, sin descargar antes el juego en inglés.
       (``js/app/i18n.js`` hace lo mismo; esto solo lo adelanta.)
@@ -317,11 +320,19 @@ def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None =
         )
     supabase = versioned("vendor/supabase.js", versions)
     watchdog = (
-        # again(u): ¿se puede volver a pedir u? (una vez por minuto como mucho)
+        # again(u): ¿se puede volver a pedir u? Hasta RETRIES veces en 2 minutos: si el
+        # reintento también se atasca, hay otro (con uno solo se quedaba amarilla).
         "var K='epidex:stall';function again(u){try{var n=Date.now(),"
-        "r=JSON.parse(sessionStorage.getItem(K)||'null');"
-        "if(r&&r.u===u&&n-r.t<60000)return false;"
-        "sessionStorage.setItem(K,JSON.stringify({u:u,t:n}));return true}catch(e){return false}}"
+        "r=JSON.parse(sessionStorage.getItem(K)||'null');if(!r||r.u!==u||!r.l)r={u:u,l:[]};"
+        "r.l=r.l.filter(function(x){return n-x<120000});"
+        f"if(r.l.length>={RETRIES})return false;r.l.push(n);"
+        "sessionStorage.setItem(K,JSON.stringify(r));return true}catch(e){return false}}"
+        # Una hoja de estilos que no ha llegado (la página se ve «sin CSS»): recarga.
+        "addEventListener('DOMContentLoaded',function(){"
+        "var l=document.querySelectorAll('link[rel=stylesheet]');"
+        # (si falla, Chrome deja una hoja vacía: sin reglas)
+        "for(var i=0;i<l.length;i++){var c=0;try{c=l[i].sheet.cssRules.length}catch(e){}"
+        "if(!c){if(again(location.href))location.reload();return}}});"
         # Carga parada: ni elementos nuevos ni archivos terminados en STALL_MS.
         "var g='',q=0,iv=setInterval(function(){"
         "if(document.readyState!=='loading'){clearInterval(iv);return}"

@@ -281,6 +281,8 @@ async function syncFromLink() {
  * pantalla de carga y, si tardaba más, se recargaba la página entera).
  */
 const CLOUD_WAIT_MS = 1500;
+/** Si ya se sincronizó hace menos de esto (p. ej. en el menú), la partida no espera. */
+const RECENT_SYNC_MS = 10 * 60 * 1000;
 
 /** Menú principal ya pintado: vuelve a pintarlo con el progreso guardado. */
 let refreshHome = null;
@@ -506,8 +508,11 @@ async function cloudBeforeStart() {
     console.warn("Cuenta no disponible:", error);
     return { changes: 0, error: null };
   });
-  const inGame = new URLSearchParams(window.location.search).has("modo");
-  const wait = inGame ? CLOUD_WAIT_MS : 0;
+  const mode = new URLSearchParams(window.location.search).get("modo");
+  const inGame = mode !== null;
+  // Recién sincronizado (se viene del menú): se juega ya. Si la nube trae otra
+  // partida de este modo (jugada en otro dispositivo), se recarga para enseñarla.
+  const wait = inGame && !cloud.syncedWithin(RECENT_SYNC_MS) ? CLOUD_WAIT_MS : 0;
   const timeout = new Promise((resolve) => setTimeout(() => resolve(null), wait));
   const first = await Promise.race([ready, timeout]);
   const after = (result) => {
@@ -523,7 +528,9 @@ async function cloudBeforeStart() {
   // La nube tarda: se juega ya y, si trae algo nuevo, se avisa.
   ready.then((result) => {
     after(result);
-    if (result.changes > 0) progressArrived();
+    if (result.changes === 0) return;
+    if (inGame && cloud.state.changedKeys.includes(`${mode}:game`)) reloadWithProgress({ notes: [t("acctUpdated")] });
+    else progressArrived();
   });
 }
 

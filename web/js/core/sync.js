@@ -149,6 +149,24 @@ export function mergeGame(a, b) {
   return (b.attempts?.length ?? 0) > (a.attempts?.length ?? 0) ? b : a;
 }
 
+/**
+ * JSON con las claves ordenadas: el mismo contenido da el mismo texto. La base de
+ * datos (jsonb) devuelve las claves en otro orden que el que se guardó.
+ * @param {unknown} value
+ */
+export function canonicalJson(value) {
+  return JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
+      : v,
+  );
+}
+
+/** ¿Mismo contenido, aunque las claves vengan en otro orden? */
+export function sameJson(a, b) {
+  return canonicalJson(a) === canonicalJson(b);
+}
+
 // ---- Todo junto -------------------------------------------------------------------
 
 /**
@@ -165,7 +183,7 @@ export function mergeProgress(local, incoming) {
     const kind = key.split(":").at(-1);
     const merged =
       kind === "dex" ? mergeDex(mine, theirs) : kind === "stats" ? mergeStats(mine, theirs) : mergeGame(mine, theirs);
-    if (JSON.stringify(merged) !== JSON.stringify(mine)) changed[key] = merged;
+    if (!sameJson(merged, mine)) changed[key] = merged;
   }
   return changed;
 }
