@@ -26,3 +26,7 @@
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'
   Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), payment=()
+
+# Service worker: el navegador lo comprueba en cada visita; que nadie lo guarde.
+/sw.js
+  Cache-Control: no-cache

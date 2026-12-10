@@ -163,6 +163,34 @@ function show(view) {
   for (const el of document.querySelectorAll(`[data-${view}]`)) el.hidden = false;
 }
 
+/**
+ * Con la web guardada en el móvil (sw.js), guarda también esta página y lo que ha
+ * usado (se cargó antes de que el guardado estuviera activo) y trae por detrás la
+ * partida de hoy de cada modo: al cambiar de pantalla ya está todo y no espera a la red.
+ * @param {Array<{id: string}>} collections
+ * @param {string} [current] la que ya está abierta
+ */
+function prefetchModes(collections, current) {
+  const sw = navigator.serviceWorker;
+  if (!sw) return;
+  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 1));
+  const run = () =>
+    idle(async () => {
+      const own = performance
+        .getEntriesByType("resource")
+        .map((e) => e.name)
+        .filter((u) => u.startsWith(`${location.origin}/`));
+      for (const url of [location.pathname, ...new Set(own)]) {
+        await fetch(url).catch(() => {});
+      }
+      for (const c of collections) {
+        if (c.id !== current) await loadToday(c).catch(() => {});
+      }
+    });
+  if (sw.controller) setTimeout(run, 2000);
+  else sw.addEventListener("controllerchange", () => setTimeout(run, 500), { once: true });
+}
+
 async function start() {
   let game = null;
   setupDialogs(() => game);
@@ -189,6 +217,7 @@ async function start() {
       refreshHome();
       byId("home-open-dex").addEventListener("click", openDex);
       show("home");
+      prefetchModes(collections);
       return;
     }
 
@@ -208,6 +237,7 @@ async function start() {
       ...data,
     });
     byId("open-stats").hidden = false;
+    prefetchModes(collections, collection.id);
     window.game = game; // accesible desde la consola para depurar
   } catch (error) {
     if (!(error instanceof NoPuzzleError)) console.error(error);

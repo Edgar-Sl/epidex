@@ -202,5 +202,8 @@ def test_versiones_de_css_y_js(tmp_path):
 
 def test_recarga_si_la_pagina_se_queda_a_medias():
     script = boot_script(SiteSettings(languages=("en", "es")), "es")
-    assert "document.readyState!=='loading'" in script and "location.reload()" in script
-    assert "sessionStorage" in script  # una vez por minuto como mucho: sin bucles
+    assert "location.reload()" in script
+    # Vigila mientras llega la página, y solo cuenta archivos del propio sitio
+    # (los anuncios no deben hacer creer que la página avanza).
+    assert "document.readyState!=='loading'" in script and "location.origin+'/'" in script
+    assert "sessionStorage" in script  # pocos reintentos seguidos: sin bucles

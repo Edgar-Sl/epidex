@@ -286,6 +286,7 @@ STALL_MS = 3000
 # Al tocar un enlace propio: si en NAV_RETRY_MS no se ha ido de la página (la
 # petición ni empezó a llegar), se vuelve a pedir.
 NAV_RETRY_MS = 4000
+CSS_STALL_MS = 20000  # con una hoja de estilos aún bajando: red lenta, no atasco
 # Reintentos por dirección en 2 minutos (luego se deja, para no recargar sin fin).
 RETRIES = 3
 
@@ -333,13 +334,21 @@ def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None =
         # (si falla, Chrome deja una hoja vacía: sin reglas)
         "for(var i=0;i<l.length;i++){var c=0;try{c=l[i].sheet.cssRules.length}catch(e){}"
         "if(!c){if(again(location.href))location.reload();return}}});"
-        # Carga parada: ni elementos nuevos ni archivos terminados en STALL_MS.
+        # Carga parada: mientras llega la página, ni elementos nuevos ni archivos propios
+        # terminados en STALL_MS. Solo cuentan los del propio sitio: los anuncios cargan
+        # cosas sin parar y hacían creer que avanzaba (se quedaba amarilla con rayas).
+        # Si aún falta alguna hoja de estilos, puede ser red lenta y no atasco (con poca
+        # cobertura una hoja tarda más de STALL_MS y recargaba sin motivo): se espera
+        # hasta CSS_STALL_MS.
         "var g='',q=0,iv=setInterval(function(){"
         "if(document.readyState!=='loading'){clearInterval(iv);return}"
-        "var s=document.getElementsByTagName('*').length+':'"
-        "+performance.getEntriesByType('resource').length;"
+        "var r=performance.getEntriesByType('resource'),o=0;"
+        "for(var i=0;i<r.length;i++)if(r[i].name.indexOf(location.origin+'/')===0)o++;"
+        "var s=document.getElementsByTagName('*').length+':'+o;"
         "if(s!==g){g=s;q=0;return}"
-        f"if((q+=500)>={STALL_MS}){{clearInterval(iv);if(again(location.href))location.reload()}}"
+        "var c=document.querySelectorAll('link[rel=stylesheet]'),m=" + str(STALL_MS) + ";"
+        f"for(i=0;i<c.length;i++)if(!c[i].sheet)m={CSS_STALL_MS};"
+        "if((q+=500)>=m){clearInterval(iv);if(again(location.href))location.reload()}"
         "},500);"
         # Enlace propio que no navega: se vuelve a pedir.
         "addEventListener('click',function(e){"
@@ -350,10 +359,19 @@ def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None =
         f"var h=a.href,t=setTimeout(function(){{if(again(h))location.assign(h)}},{NAV_RETRY_MS});"
         "addEventListener('pagehide',function(){clearTimeout(t)},{once:true})});"
     )
+    # La web se guarda en el móvil (web/sw.js): cambiar de pantalla no espera a la red.
+    # Solo con https (en local, con python -m http.server, se vería siempre lo de la
+    # visita anterior); epidex:sw lo activa a mano para probarlo.
+    offline = (
+        "try{if('serviceWorker'in navigator&&(location.protocol==='https:'"
+        "||localStorage.getItem('epidex:sw')))addEventListener('load',function(){"
+        "navigator.serviceWorker.register('sw.js').catch(function(){})})}catch(e){}"
+    )
     return (
         "<script>(function(){"
         + redirect
         + watchdog
+        + offline
         + "function p(h){var l=document.createElement('link');l.rel='preload';l.as='fetch';"
         "l.crossOrigin='anonymous';l.href='data/'+h;document.head.appendChild(l)}"
         "p('collections.json');"
