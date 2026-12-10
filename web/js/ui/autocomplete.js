@@ -46,6 +46,11 @@ export class Autocomplete {
     input.addEventListener("blur", () => setTimeout(() => this.close(), 120));
     input.addEventListener("focus", () => this.update());
     // mousedown (y no click) para elegir antes de que el input pierda el foco.
+    // Con el teclado del móvil abierto cambia el hueco visible: se recoloca la lista.
+    const replace = () => this.place();
+    window.visualViewport?.addEventListener("resize", replace);
+    window.visualViewport?.addEventListener("scroll", replace);
+    window.addEventListener("resize", replace);
     list.addEventListener("mousedown", (e) => {
       const option = e.target.closest("[role=option]");
       if (!option) return;
@@ -155,11 +160,57 @@ export class Autocomplete {
         return li;
       }),
     );
+    this.place();
     if (this.active >= 0) {
       this.input.setAttribute("aria-activedescendant", `${this.prefix}-opt-${this.active}`);
-      this.list.children[this.active]?.scrollIntoView({ block: "nearest" });
+      this.revealActive();
     } else {
       this.input.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  /**
+   * Coloca la lista donde quepa en la parte VISIBLE de la pantalla. El CSS la abre
+   * hacia arriba (o hacia abajo) con 240 px, pero con el teclado del móvil abierto
+   * encima del campo quedan unos 200: la lista se salía por arriba y se cortaba.
+   * Se mira el hueco real (visualViewport descuenta el teclado en iOS y Android);
+   * si en el lado del CSS no cabe y en el otro hay más sitio, se abre hacia el otro.
+   */
+  place() {
+    const list = this.list;
+    list.style.top = list.style.bottom = list.style.maxHeight = "";
+    if (list.hidden) return;
+    const field = this.input.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    // En escritorio el aparato va con zoom: rectángulos en px de pantalla, estilos en px de CSS.
+    const scale = field.height / (this.input.offsetHeight || field.height) || 1;
+    const cssMax = parseFloat(getComputedStyle(list).maxHeight) || 240;
+    const vv = window.visualViewport;
+    const top = vv ? vv.offsetTop : 0;
+    const bottom = top + (vv ? vv.height : window.innerHeight);
+    const GAP = 8;
+    const room = {
+      up: (field.top - top) / scale - GAP - 6,
+      down: (bottom - field.bottom) / scale - GAP - 6,
+    };
+    const preferred = box.bottom <= field.top + 1 ? "up" : "down";
+    const other = preferred === "up" ? "down" : "up";
+    const side = room[preferred] >= Math.min(cssMax, 150) || room[preferred] >= room[other] ? preferred : other;
+    if (side !== preferred) {
+      list.style.top = side === "down" ? `calc(100% + ${GAP}px)` : "auto";
+      list.style.bottom = side === "up" ? `calc(100% + ${GAP}px)` : "auto";
+    }
+    list.style.maxHeight = `${Math.max(88, Math.min(cssMax, room[side]))}px`;
+  }
+
+  /** Lleva la opción activa a la vista moviendo solo la lista, no la página. */
+  revealActive() {
+    const item = /** @type {HTMLElement | undefined} */ (this.list.children[this.active]);
+    if (!item) return;
+    const list = this.list;
+    if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop - 6;
+    else if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight + 6;
     }
   }
 }
