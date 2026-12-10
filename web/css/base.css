@@ -6,6 +6,18 @@
   box-sizing: border-box;
 }
 
+/* Rayas suaves: el fondo acompaña, el aparato manda. Van en <html> (la raíz), no en
+   <body>: un fondo fijo en <body> hace que Chrome repinte toda la página en cada
+   fotograma al desplazar (tirones en el móvil); en la raíz lo mueve la GPU.
+   (Una capa body::before fija se probó antes y se quitó.) */
+html {
+  background-color: var(--yellow);
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.4), transparent 60%),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.16) 0 26px, transparent 26px 52px);
+  background-attachment: fixed;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
@@ -13,14 +25,6 @@ body {
   font-size: 16px;
   line-height: 1.4;
   color: var(--ink);
-  background-color: var(--yellow);
-  /* Rayas suaves: el fondo acompaña, el aparato manda.
-     Ojo: se probó a pasarlas a una capa fija (body::before, z-index -1) y coincidió
-     con pantallas amarillas al volver de otra pestaña en Chrome para Android. */
-  background-image:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.4), transparent 60%),
-    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.16) 0 26px, transparent 26px 52px);
-  background-attachment: fixed;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
