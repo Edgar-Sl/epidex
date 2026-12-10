@@ -552,9 +552,11 @@
 }
 
 @media (min-width: 1200px) and (min-height: 700px) {
-  body:has(.ad-rail) {
+  /* Solo con anuncio de verdad, y a los dos lados: si no, la Pokédex quedaba
+     desplazada a la izquierda con un hueco vacío a la derecha. */
+  body:has(.ad-rail ins[data-ad-status="filled"]) {
     --rail-space: 220px; /* 160 de anuncio + 60 de aire */
-    padding-right: calc(24px + var(--rail-space));
+    padding-inline: calc(24px + var(--rail-space));
   }
 
   .ad-rail {
