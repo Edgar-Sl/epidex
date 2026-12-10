@@ -109,7 +109,7 @@
   </svg>
 
   <!-- Una Pokédex: en móvil, las dos mitades apiladas; en escritorio, abierta como un libro. -->
-  <div class="device" id="device">
+  <div class="device" id="device" role="main">
     <section class="half half--left">
       <header class="device-top">
         <a class="lens" href="./" aria-label="Epidex: home"><span class="lens-glass"></span></a>
@@ -244,7 +244,7 @@
             </div>
           </div>
         </form>
-        <div class="log">
+        <div class="log" tabindex="0" role="region" aria-label="Log">
           <p id="hint-line" class="hint-line" hidden></p>
           <p class="log-title">Log</p>
           <ul id="history" class="history" aria-label="Wrong answers" data-empty="No misses yet. Got it already?"></ul>
@@ -304,8 +304,8 @@
   <aside class="ad-rail" data-label="Advertisement"><ins class="adsbygoogle" style="display:inline-block;width:160px;height:600px" data-ad-client="ca-pub-1445222086320152" data-ad-slot="9977254211"></ins></aside>
 
   <!-- Contenido para leer (y para los buscadores): qué es, cómo se juega y preguntas frecuentes. -->
-  <main class="about">
-    <h1>Who's that Pokémon? Guess today's Pokémon from its silhouette</h1>
+  <section class="about" aria-labelledby="about-title">
+    <h1 id="about-title">Who's that Pokémon? Guess today's Pokémon from its silhouette</h1>
     <p class="about-intro">Every day a Pokémon from each region draws itself with spinning circles. It starts as a blob and gets sharper with every miss. Can you name it with just 6 circles?</p>
     <div class="about-cols">
       <section>
@@ -318,7 +318,7 @@
       </section>
     </div>
     <p class="about-legal">Unofficial fan game, not affiliated with, sponsored or endorsed by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon and the Pokémon names and artwork are trademarks and © of their respective owners. <a href="legal/">Legal notice & privacy</a></p>
-  </main>
+  </section>
 
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
@@ -343,7 +343,7 @@
       <p id="dex-total" class="dex-total"></p>
     </div>
     <div id="dex-tabs" class="dex-tabs" role="tablist" aria-label="Game mode"></div>
-    <ol id="dex-grid" class="dex-grid" role="tabpanel"></ol>
+    <ol id="dex-grid" class="dex-grid" tabindex="0" aria-label="My Pokédex"></ol>
     <details class="sync">
       <summary>Move my progress to another device</summary>
       <p>Open this link on your other phone or computer: your Pokédex, streaks and stats will be merged with the ones there. Nothing is lost on either side.</p>

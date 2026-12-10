@@ -15,7 +15,7 @@
   --panel: #fff6e0;
   --panel-2: #f3e3bd;
   --ink: #1b1b1f;
-  --muted: #6d5a45;
+  --muted: #665440; /* 4.5:1 de contraste sobre el gris de la pantalla (#d9d4cc) */
 
   /* Pantalla LCD */
   --lcd-0: #e3f2b0; /* fondo */

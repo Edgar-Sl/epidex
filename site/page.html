@@ -73,7 +73,7 @@
   </svg>
 
   <!-- Una Pokédex: en móvil, las dos mitades apiladas; en escritorio, abierta como un libro. -->
-  <div class="device" id="device">
+  <div class="device" id="device" role="main">
     <section class="half half--left">
       <header class="device-top">
         <a class="lens" href="./" aria-label="{{name}}: {{t.home}}"><span class="lens-glass"></span></a>
@@ -208,7 +208,7 @@
             </div>
           </div>
         </form>
-        <div class="log">
+        <div class="log" tabindex="0" role="region" aria-label="{{t.log}}">
           <p id="hint-line" class="hint-line" hidden></p>
           <p class="log-title">{{t.log}}</p>
           <ul id="history" class="history" aria-label="{{t.wrong_list}}" data-empty="{{t.log_empty}}"></ul>
@@ -268,8 +268,8 @@
   {{ads_rails}}
 
   <!-- Contenido para leer (y para los buscadores): qué es, cómo se juega y preguntas frecuentes. -->
-  <main class="about">
-    <h1>{{t.h1}}</h1>
+  <section class="about" aria-labelledby="about-title">
+    <h1 id="about-title">{{t.h1}}</h1>
     <p class="about-intro">{{t.intro}}</p>
     <div class="about-cols">
       <section>
@@ -282,7 +282,7 @@
       </section>
     </div>
     <p class="about-legal">{{t.trademark}} <a href="{{legal_href}}">{{t.legal_link}}</a></p>
-  </main>
+  </section>
 
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
@@ -307,7 +307,7 @@
       <p id="dex-total" class="dex-total"></p>
     </div>
     <div id="dex-tabs" class="dex-tabs" role="tablist" aria-label="{{t.game_mode}}"></div>
-    <ol id="dex-grid" class="dex-grid" role="tabpanel"></ol>
+    <ol id="dex-grid" class="dex-grid" tabindex="0" aria-label="{{t.dex_title}}"></ol>
     <details class="sync">
       <summary>{{t.sync_title}}</summary>
       <p>{{t.sync_intro}}</p>

@@ -109,7 +109,7 @@
   </svg>
 
   <!-- Una Pokédex: en móvil, las dos mitades apiladas; en escritorio, abierta como un libro. -->
-  <div class="device" id="device">
+  <div class="device" id="device" role="main">
     <section class="half half--left">
       <header class="device-top">
         <a class="lens" href="./" aria-label="Epidex: inicio"><span class="lens-glass"></span></a>
@@ -244,7 +244,7 @@
             </div>
           </div>
         </form>
-        <div class="log">
+        <div class="log" tabindex="0" role="region" aria-label="Registro">
           <p id="hint-line" class="hint-line" hidden></p>
           <p class="log-title">Registro</p>
           <ul id="history" class="history" aria-label="Respuestas falladas" data-empty="Sin fallos. ¿Lo sabes ya?"></ul>
@@ -304,8 +304,8 @@
   <aside class="ad-rail" data-label="Publicidad"><ins class="adsbygoogle" style="display:inline-block;width:160px;height:600px" data-ad-client="ca-pub-1445222086320152" data-ad-slot="9977254211"></ins></aside>
 
   <!-- Contenido para leer (y para los buscadores): qué es, cómo se juega y preguntas frecuentes. -->
-  <main class="about">
-    <h1>¿Quién es ese Pokémon? Adivina el Pokémon del día por su silueta</h1>
+  <section class="about" aria-labelledby="about-title">
+    <h1 id="about-title">¿Quién es ese Pokémon? Adivina el Pokémon del día por su silueta</h1>
     <p class="about-intro">Cada día, un Pokémon de cada región se dibuja solo con círculos que giran. Empieza siendo un churro y, con cada fallo, gana detalle. ¿Lo sacarás con solo 6 círculos?</p>
     <div class="about-cols">
       <section>
@@ -318,7 +318,7 @@
       </section>
     </div>
     <p class="about-legal">Juego de fans no oficial, sin relación, patrocinio ni aprobación de Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Pokémon y los nombres e ilustraciones de los Pokémon son marcas y © de sus respectivos titulares. <a href="es/legal/">Aviso legal y privacidad</a></p>
-  </main>
+  </section>
 
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
@@ -343,7 +343,7 @@
       <p id="dex-total" class="dex-total"></p>
     </div>
     <div id="dex-tabs" class="dex-tabs" role="tablist" aria-label="Modo de juego"></div>
-    <ol id="dex-grid" class="dex-grid" role="tabpanel"></ol>
+    <ol id="dex-grid" class="dex-grid" tabindex="0" aria-label="Mi Pokédex"></ol>
     <details class="sync">
       <summary>Pasar mi progreso a otro dispositivo</summary>
       <p>Abre este enlace en tu otro móvil u ordenador: tu Pokédex, tus rachas y tus estadísticas se unirán con las que haya allí. No se pierde nada de ninguno de los dos.</p>

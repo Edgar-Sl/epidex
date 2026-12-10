@@ -390,7 +390,7 @@
   font-size: 0.85rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
-  color: #7a736a;
+  color: #6a635b; /* 4.5:1 sobre #ece6dc */
   transition: background-color 0.25s, color 0.25s, transform 0.35s var(--ease);
 }
 
@@ -407,9 +407,10 @@
   box-shadow: 0 3px 0 var(--outline);
 }
 
-.rung--wrong { background: var(--wrong); color: #fff; }
-.rung--skip { background: var(--skip); color: #fff; }
-.rung--correct { background: var(--correct); color: #fff; }
+/* Tonos algo más oscuros que --wrong/--skip/--correct: número blanco a 4.5:1. */
+.rung--wrong { background: #c4362e; color: #fff; }
+.rung--skip { background: #746d61; color: #fff; }
+.rung--correct { background: #2a7f33; color: #fff; }
 
 /* ---- Mando: buscador y botones A/B -------------------------------------- */
 
@@ -581,6 +582,13 @@
   color: var(--lcd-0);
 }
 
+/* El registro y la rejilla de la Pokédex se desplazan: se enfocan con el teclado. */
+.log:focus-visible,
+.dex-grid:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
 .log-title {
   margin-bottom: 8px;
   font-size: 0.78rem;
@@ -703,13 +711,14 @@ kbd {
   text-shadow: 0 4px 0 var(--outline);
 }
 
+/* Versiones más oscuras de --wrong y --correct: el texto pide 4.5:1 sobre el papel. */
 .result-title {
   font-weight: 900;
-  color: var(--wrong);
+  color: #c4362e;
 }
 
 .result--won .result-title {
-  color: var(--correct);
+  color: #2a7f33;
 }
 
 .result-grid {
@@ -1397,7 +1406,7 @@ kbd {
 }
 
 .share-wa {
-  --wa: #1f9e55; /* verde con texto blanco >= 4.5:1 */
+  --wa: #17834a; /* verde con texto blanco: 4.8:1 (el anterior, #1f9e55, daba 3.45) */
   background: var(--wa);
   text-decoration: none;
 }
@@ -1547,9 +1556,17 @@ kbd {
   box-shadow: none;
 }
 
+/* Cuatro enlaces: en móvil no caben en una fila; bajan a la siguiente, centrados,
+   en vez de salirse por los lados. */
 .result-links {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+}
+
+.result-links .text-btn {
+  white-space: nowrap;
 }
 
 .dex-summary {
