@@ -1588,3 +1588,32 @@
   .bt-card .avatar { display: none; }
   .bt-chip { padding: 0 9px; }
 }
+
+/* Anuncio del combate (pipeline/site.py, ads_battle / ads_hub): una franja al pie,
+   fuera del tablero y con aire, para que no se toque sin querer al jugar. Sin
+   anuncio servido no ocupa nada (como .ad-top). */
+.battle-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.battle-dialog[open] > .battle-root {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.ad-battle {
+  flex: none;
+  width: min(100% - 12px, 728px);
+  margin: 14px auto max(6px, env(safe-area-inset-bottom));
+  text-align: center;
+  line-height: 0;
+}
+.ad-battle--hub {
+  width: 100%;
+  margin: 16px 0 0;
+}
+.ad-battle:not(:has(ins[data-ad-status="filled"])) {
+  height: 0;
+  margin-block: 0;
+  overflow: hidden;
+}

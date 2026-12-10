@@ -3314,3 +3314,12 @@ a.big-btn {
 .google-slot { display: flex; justify-content: center; width: 100%; }
 .google-slot.is-official { min-height: 44px; }
 .google-slot[hidden] { display: none; }
+
+/* Modo teclado en el móvil (ui/typing.js): el dibujo se encoge para que quepa
+   encima del buscador con el teclado abierto, y las sugerencias tapan poco. */
+.is-typing .screen {
+  width: min(100%, var(--typing-screen, 100%));
+}
+.is-typing .suggestions {
+  max-height: 150px;
+}

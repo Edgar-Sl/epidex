@@ -198,11 +198,21 @@ def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
       Pokédex se aparta para dejarle sitio, ver ``ui/fit.js``).
     - ``ads_top``: un 320×50 arriba del todo, solo en móvil, dentro de la página.
     - ``ads_bottom``: uno horizontal bajo la Pokédex, al hacer scroll.
+    - ``ads_hub`` / ``ads_battle``: uno horizontal al pie del menú de combate y otro
+      bajo el tablero del duelo, apartado de los botones. Van en diálogos cerrados
+      al cargar: se piden al abrirlos por primera vez.
 
     Si Google no tiene anuncio que poner, el hueco se esconde (CSS). Los huecos que
     no se ven en esa pantalla se quitan antes de pedir anuncios.
     """
-    out = {"ads_rails": "", "ads_top": "", "ads_bottom": "", "ads_push": ""}
+    out = {
+        "ads_rails": "",
+        "ads_top": "",
+        "ads_bottom": "",
+        "ads_hub": "",
+        "ads_battle": "",
+        "ads_push": "",
+    }
     if not site.adsense:
         return out
     label = html.escape(texts.get("ad_label", "Ad"))
@@ -221,15 +231,31 @@ def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
         out["ads_bottom"] = f'<aside class="ad-bottom" data-label="{label}">{unit}</aside>'
         top = _ad_unit(site, site.ad_slot_bottom, "display:inline-block;width:320px;height:50px")
         out["ads_top"] = f'<aside class="ad-top" data-label="{label}">{top}</aside>'
+        wide = _ad_unit(
+            site,
+            site.ad_slot_bottom,
+            "display:block;width:100%;height:50px",
+            ' data-ad-format="horizontal"',
+        )
+        hub = "ad-battle ad-battle--hub"
+        out["ads_hub"] = f'<aside class="{hub}" data-label="{label}">{wide}</aside>'
+        out["ads_battle"] = f'<aside class="ad-battle" data-label="{label}">{wide}</aside>'
         units += 2
     if units:
         # Los huecos que no se ven en esta pantalla (el lateral en móvil, el de arriba
         # en escritorio) se quitan; push({}) rellena los <ins> que quedan, en orden.
         out["ads_push"] = (
-            "<script>document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {"
+            "<script>(() => {"
+            "const push = () => (window.adsbygoogle = window.adsbygoogle || []).push({});"
+            "document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {"
+            # En un diálogo (combate): se pide al abrirlo por primera vez.
+            "const d = ins.closest('dialog');"
+            "if (d) return new MutationObserver((m, o) => {"
+            "if (d.open) {o.disconnect(); requestAnimationFrame(push);}"
+            "}).observe(d, {attributes: true, attributeFilter: ['open']});"
             "if (!ins.getClientRects().length) return ins.parentElement.remove();"
-            "(window.adsbygoogle = window.adsbygoogle || []).push({});"
-            "});</script>"
+            "push();"
+            "});})();</script>"
         )
     return out
 
