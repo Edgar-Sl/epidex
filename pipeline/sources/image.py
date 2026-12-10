@@ -149,6 +149,12 @@ def trace_boundary(mask: np.ndarray) -> np.ndarray:
 
     boundary = [start]
     current, back = start, start_back
+    # Estado del recorrido -> posición en `boundary`. El recorrido es determinista:
+    # en cuanto un estado se repite, el contorno es periódico desde ahí. El criterio
+    # de Jacob (volver al estado inicial) no basta: con algunas formas (puentes de un
+    # píxel junto al inicio) el estado inicial no vuelve nunca y el borde se daba
+    # cientos de vueltas hasta el tope de pasos (Tapu Koko, Raichu, Palkia...).
+    seen = {(current, back): 0}
     for _ in range(4 * padded.size):
         # Recorre los vecinos de `current` en sentido horario empezando tras `back`.
         first = _MOORE.index((back[0] - current[0], back[1] - current[1]))
@@ -162,12 +168,13 @@ def trace_boundary(mask: np.ndarray) -> np.ndarray:
             previous = candidate
         else:
             break  # píxel aislado: el contorno es un punto
-        # Criterio de Jacob: se vuelve al inicio entrando por el mismo sitio.
-        if current == start and back == start_back:
+        state = (current, back)
+        if state in seen:
+            # Una vuelta exacta: lo anterior al ciclo (si lo hay) era un tramo de entrada.
+            boundary = boundary[seen[state] :]
             break
+        seen[state] = len(boundary)
         boundary.append(current)
-    if boundary[-1] == start and len(boundary) > 1:
-        boundary.pop()
     return np.array(boundary, dtype=float) - 1.0  # quitar el relleno
 
 

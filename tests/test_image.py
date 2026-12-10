@@ -33,6 +33,19 @@ def test_trazado_sigue_entrantes():
     assert (1.0, 2.0) in points and (3.0, 2.0) in points
 
 
+def test_trazado_da_una_sola_vuelta_aunque_no_vuelva_al_estado_inicial():
+    # Con el criterio de Jacob solo, esta figura (como Tapu Koko o Raichu) no
+    # volvía nunca al estado inicial y el borde se recorría decenas de veces.
+    mask = np.array(
+        [[1, 1, 1, 1], [0, 1, 1, 0], [0, 0, 1, 1], [0, 0, 1, 1]], dtype=bool
+    )
+    points = trace_boundary(mask)
+    pixels = {tuple(p) for p in points}
+    assert len(points) <= 2 * len(pixels)  # una vuelta (algún píxel puente se pisa dos veces)
+    edge = {(x, y) for y, x in zip(*np.nonzero(mask), strict=True)}
+    assert pixels == edge  # todos los píxeles son borde aquí
+
+
 def test_componente_mayor_y_agujeros():
     mask = np.zeros((10, 10), bool)
     mask[1:8, 1:8] = True
