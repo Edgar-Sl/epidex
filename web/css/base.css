@@ -14,13 +14,40 @@ body {
   line-height: 1.4;
   color: var(--ink);
   background-color: var(--yellow);
-  /* Rayas suaves: el fondo acompaña, el aparato manda */
+  /* Contexto de apilamiento propio: la capa de rayas (z-index: -1) queda encima de
+     este fondo y debajo del contenido. Sin esto, con fondo en <html>, no se veía. */
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Rayas suaves: el fondo acompaña, el aparato manda. En una capa fija propia y no
+   con background-attachment: fixed, que en móvil repinta toda la pantalla en cada
+   desplazamiento (tirones en Android; Safari en iOS ni siquiera lo respeta). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background-image:
     radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.4), transparent 60%),
     repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.16) 0 26px, transparent 26px 52px);
-  background-attachment: fixed;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-font-smoothing: antialiased;
+}
+
+/* Táctil: sin la espera del doble toque (zoom) y sin seleccionar el texto de un
+   botón al mantenerlo pulsado (iOS). */
+button,
+a,
+summary,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 ::selection {

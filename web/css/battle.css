@@ -86,7 +86,9 @@
   text-align: left;
 }
 
-.battle-chip:hover { background: #3a3a46; }
+@media (hover: hover) {
+  .battle-chip:hover { background: #3a3a46; }
+}
 
 .battle-chip-icon {
   display: grid;
@@ -127,7 +129,9 @@
   font-weight: 900;
 }
 
-.rank-chip:hover { background: #fff; }
+@media (hover: hover) {
+  .rank-chip:hover { background: #fff; }
+}
 .rank-chip svg { width: 24px; height: 24px; color: var(--a-btn); }
 
 /* ---- Centro de combate (diálogo) ---------------------------------------------------- */
@@ -204,7 +208,9 @@
   transition: transform 0.08s, box-shadow 0.08s;
 }
 
-.bh-level:hover { background: #fff; }
+@media (hover: hover) {
+  .bh-level:hover { background: #fff; }
+}
 .bh-level:active { transform: translateY(3px); box-shadow: none; }
 
 /* Tres puntos: cuántos encendidos, más difícil. */

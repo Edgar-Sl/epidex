@@ -201,8 +201,10 @@
   transition: transform 0.08s;
 }
 
-.round-btn:hover {
-  background: #fff;
+@media (hover: hover) {
+  .round-btn:hover {
+    background: #fff;
+  }
 }
 
 .round-btn:active {
@@ -235,8 +237,10 @@
   transition: transform 0.08s;
 }
 
-.lang-switch:hover {
-  background: #fff;
+@media (hover: hover) {
+  .lang-switch:hover {
+    background: #fff;
+  }
 }
 
 .lang-switch:active {
@@ -519,8 +523,10 @@
   transition: transform 0.08s, box-shadow 0.08s, filter 0.2s, background-color 0.2s;
 }
 
-.key:hover:not(:disabled) .key-face {
-  filter: brightness(1.12);
+@media (hover: hover) {
+  .key:hover:not(:disabled) .key-face {
+    filter: brightness(1.12);
+  }
 }
 
 /* A listo para pulsar: se enciende un poco más. */
@@ -756,8 +762,10 @@ kbd {
   transition: transform 0.08s, box-shadow 0.08s;
 }
 
-.big-btn:hover {
-  filter: brightness(1.08);
+@media (hover: hover) {
+  .big-btn:hover {
+    filter: brightness(1.08);
+  }
 }
 
 .big-btn:active {
@@ -1191,8 +1199,10 @@ kbd {
   transition: transform 0.08s, box-shadow 0.08s;
 }
 
-.mode-chip:hover {
-  background: #fff;
+@media (hover: hover) {
+  .mode-chip:hover {
+    background: #fff;
+  }
 }
 
 .mode-chip:active {
@@ -1243,8 +1253,10 @@ kbd {
   transition: transform 0.08s, box-shadow 0.08s;
 }
 
-.mode-card:hover {
-  background: #e6e1d8;
+@media (hover: hover) {
+  .mode-card:hover {
+    background: #e6e1d8;
+  }
 }
 
 .mode-card:active {
@@ -1337,8 +1349,10 @@ kbd {
   color: #fff;
 }
 
-.mode-card--all:hover {
-  background: linear-gradient(90deg, var(--body-dark), var(--body-light));
+@media (hover: hover) {
+  .mode-card--all:hover {
+    background: linear-gradient(90deg, var(--body-dark), var(--body-light));
+  }
 }
 
 .mode-card--all .mode-kicker {
@@ -1455,8 +1469,10 @@ kbd {
   stroke-width: 2;
 }
 
-.share-pill:hover {
-  background: #fff;
+@media (hover: hover) {
+  .share-pill:hover {
+    background: #fff;
+  }
 }
 
 .share-pill:active,
@@ -2185,7 +2201,9 @@ a.big-btn {
   transition: transform 0.08s, box-shadow 0.08s;
 }
 
-.trainer-chip:hover { background: #fff; }
+@media (hover: hover) {
+  .trainer-chip:hover { background: #fff; }
+}
 
 .trainer-chip:active {
   transform: translateY(4px);
@@ -2334,7 +2352,9 @@ a.big-btn {
   transition: transform 0.08s, box-shadow 0.08s;
 }
 
-.google-btn:hover { background: #fffdf6; }
+@media (hover: hover) {
+  .google-btn:hover { background: #fffdf6; }
+}
 
 .google-btn:active {
   transform: translateY(4px);
@@ -2564,7 +2584,9 @@ a.big-btn {
   box-shadow: 0 0 0 4px var(--outline);
 }
 
-.trainer-photo:hover .avatar { filter: brightness(1.05); }
+@media (hover: hover) {
+  .trainer-photo:hover .avatar { filter: brightness(1.05); }
+}
 
 .trainer-photo-edit {
   position: absolute;
@@ -2710,7 +2732,9 @@ a.big-btn {
   transition: transform 0.12s var(--ease);
 }
 
-.avatar-choice:hover { transform: scale(1.08); }
+@media (hover: hover) {
+  .avatar-choice:hover { transform: scale(1.08); }
+}
 
 .avatar-choice[aria-pressed="true"] .avatar {
   box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--blue);
@@ -2995,7 +3019,9 @@ a.big-btn {
   transition: transform 0.12s var(--ease);
 }
 
-.sticker:hover { transform: translateY(-2px); }
+@media (hover: hover) {
+  .sticker:hover { transform: translateY(-2px); }
+}
 .sticker[aria-pressed="true"] { background: var(--lcd-0); box-shadow: 0 0 0 3px var(--blue); }
 .sticker-emoji { font-size: 1.05rem; }
 
