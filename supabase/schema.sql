@@ -34,6 +34,17 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+-- La foto solo puede ser un Pokémon (pk:...), una subida a nuestro bucket o la de
+-- Google: con cualquier https://, alguien podía enseñar en el ranking otra imagen o
+-- saber la IP de quien la ve. "not valid": no revisa las filas que ya había.
+alter table public.profiles drop constraint if exists profiles_avatar_source;
+alter table public.profiles add constraint profiles_avatar_source check (
+  avatar is null
+  or avatar ~ '^pk:[A-Za-z0-9_-]+/art/[A-Za-z0-9_-]+\.webp$'
+  or avatar ~ '^https://hhhrziyqcffkffbdezae\.supabase\.co/storage/v1/object/public/avatars/'
+  or avatar ~ '^https://lh[0-9]\.googleusercontent\.com/'
+) not valid;
+
 drop policy if exists "profiles: ver el mío" on public.profiles;
 create policy "profiles: ver el mío" on public.profiles
   for select to authenticated using ((select auth.uid()) = id);

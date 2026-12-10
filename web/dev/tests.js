@@ -513,7 +513,20 @@ test("avatares: desbloqueados, rutas seguras y nombres", () => {
   assertEqual(avatarSrc("pk:gen1/art/x.webp", "data"), "data/gen1/art/x.webp");
   assertEqual(avatarSrc("pk:../../evil.webp", "data"), avatarSrc(DEFAULT_AVATAR, "data"));
   assertEqual(avatarSrc("javascript:alert(1)", "data"), avatarSrc(null, "data"));
-  assertEqual(avatarSrc("https://x.supabase.co/a.webp", "data"), "https://x.supabase.co/a.webp");
+  // Fotos: solo las subidas a nuestro almacén o la de Google; otra URL, el avatar por defecto.
+  const mine = "https://hhhrziyqcffkffbdezae.supabase.co/storage/v1/object/public/avatars/3f2a9c1e-0b7d-4e55-9a1c-2d4e6f8a0b1c/mabc12.webp";
+  const google = "https://lh3.googleusercontent.com/a/ACg8ocKx_Ab-12cd=s96-c";
+  assertEqual(avatarSrc(mine, "data"), mine);
+  assertEqual(avatarSrc(google, "data"), google);
+  for (const evil of [
+    "https://evil.example/pixel.png",
+    "https://x.supabase.co/a.webp",
+    "https://otro.supabase.co/storage/v1/object/public/avatars/u/a.webp",
+    "https://hhhrziyqcffkffbdezae.supabase.co/storage/v1/object/public/otro/u/a.webp",
+    "https://hhhrziyqcffkffbdezae.supabase.co.evil.example/storage/v1/object/public/avatars/u/a.webp",
+    "https://lh3.googleusercontent.com.evil.example/a/x",
+    "https://lh3.googleusercontent.com/a/x\"onerror=\"alert(1)",
+  ]) assertEqual(avatarSrc(evil, "data"), avatarSrc(null, "data"));
   assertEqual(cleanName("  Ash   Ketchum  "), "Ash Ketchum");
   assertEqual(cleanName("x".repeat(40)).length, 24);
 });

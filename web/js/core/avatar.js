@@ -59,8 +59,19 @@ export function avatarSrc(avatar, dataDir) {
     // Solo rutas de arte nuestras: nada de "../" ni de otros sitios.
     return /^[\w-]+\/art\/[\w-]+\.webp$/.test(art) ? `${dataDir}/${art}` : avatarSrc(null, dataDir);
   }
-  return /^https:\/\//.test(value) ? value : avatarSrc(null, dataDir);
+  return PHOTO_SOURCES.some((re) => re.test(value)) ? value : avatarSrc(null, dataDir);
 }
+
+/**
+ * De dónde puede venir una foto: la subida a nuestro almacén (bucket "avatars" del
+ * proyecto de Supabase) o la de la cuenta de Google. La columna admite cualquier
+ * https:// y se ve en amigos, combates y ranking: con una URL propia, cualquiera
+ * podría enseñar otra imagen o saber la IP de quien la ve.
+ */
+const PHOTO_SOURCES = [
+  /^https:\/\/hhhrziyqcffkffbdezae\.supabase\.co\/storage\/v1\/object\/public\/avatars\/[\w-]+\/[\w.-]+(\?[\w=&.-]*)?$/,
+  /^https:\/\/lh\d\.googleusercontent\.com\/[\w\-/=.]+$/,
+];
 
 /** ¿Es un Pokémon (se dibuja con fondo de pantalla LCD) o una foto (llena el círculo)? */
 export const isPokemonAvatar = (avatar) => !avatar || avatar.startsWith(PK);

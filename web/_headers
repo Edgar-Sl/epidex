@@ -10,3 +10,12 @@
   Cache-Control: public, max-age=86400
 /data/*/art/*
   Cache-Control: public, max-age=86400
+
+# Seguridad, en todas las páginas. Sin una CSP completa a propósito: AdSense, el
+# aviso de cookies de Google, el acceso con Google y GoatCounter cargan de muchos
+# dominios y una lista incompleta rompería los anuncios o el inicio de sesión.
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), payment=()
