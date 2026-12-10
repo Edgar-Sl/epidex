@@ -983,9 +983,13 @@
   font-size: 0.85rem;
   font-weight: 800;
   line-height: 1.35;
+  /* Hasta dos líneas: en móvil los consejos largos se cortaban a media frase. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .bt-ticker.is-new { animation: ticker-in 0.25s ease-out; }
@@ -1255,7 +1259,7 @@
   filter: drop-shadow(0 4px 0 rgba(15, 56, 15, 0.35));
 }
 .bt-sil-art[hidden] { display: none; }
-.bt-sil.is-revealed .bt-sil-art { animation: sil-art 0.5s var(--ease) both; }
+.bt-sil-art.is-in { animation: sil-art 0.5s var(--ease) both; }
 @keyframes sil-art {
   from { opacity: 0; scale: 0.7; filter: brightness(0) drop-shadow(0 4px 0 rgba(15, 56, 15, 0.35)); }
   55% { opacity: 1; filter: brightness(0) drop-shadow(0 4px 0 rgba(15, 56, 15, 0.35)); }
@@ -1465,12 +1469,16 @@
   background: var(--panel);
   box-shadow: 0 5px 0 var(--outline);
   align-content: start;
-  min-height: 164px; /* igual de alto escribiendo que esperando: el dibujo no salta */
+  min-height: 174px; /* igual de alto escribiendo, esperando o con las 4 opciones: el dibujo no salta */
 }
+/* Por debajo de 430px el daño va en otra línea (.bt-pad-head): el panel mide 181. */
+@media (max-width: 429px) { .bt-pad { min-height: 181px; } }
 
-.bt-pad-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.bt-pad-title { overflow: hidden; font-size: 1.05rem; font-weight: 900; white-space: nowrap; text-overflow: ellipsis; }
-.bt-pad-hint { flex: none; color: var(--muted); font-size: 0.78rem; font-weight: 800; }
+/* Si no caben título y daño en una línea (móvil estrecho), el daño baja a la
+   siguiente en vez de cortar el título ("¿Quién es ese Pok…"). */
+.bt-pad-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; min-width: 0; }
+.bt-pad-title { min-width: 0; font-size: 1.05rem; font-weight: 900; overflow-wrap: anywhere; }
+.bt-pad-hint { flex: none; margin-left: auto; color: var(--muted); font-size: 0.78rem; font-weight: 800; }
 
 .bt-guess { display: grid; gap: 8px; }
 .bt-guess .combo { position: relative; }

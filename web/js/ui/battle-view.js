@@ -437,8 +437,21 @@ export function createBattleView({ dialog, root, t, lang, dataDir }) {
         renderer.setTerms(p.terms, CIRCLES.at(-1));
         renderer.complete();
       });
-      silArt.src = `${dataDir}/all/art/${e.art}.webp`;
-      silArt.hidden = false;
+      // La imagen se enseña cuando la nueva ya está cargada: al cambiar el src, el
+      // navegador sigue pintando la anterior hasta tener la nueva (se veía un segundo
+      // el Pokémon de la ronda pasada).
+      const artUrl = `${dataDir}/all/art/${e.art}.webp`;
+      silArt.hidden = true;
+      silArt.removeAttribute("src");
+      silArt.src = artUrl;
+      silArt.decode().then(
+        () => {
+          if (silArt.getAttribute("src") !== artUrl || (round && round.n !== e.round)) return;
+          silArt.hidden = false;
+          replayAnimation(silArt, "is-in");
+        },
+        () => {},
+      );
       silName.textContent = t("btItWas", { name: pokeName(e.id) });
       sil.dataset.state = "reveal";
       sil.hidden = false;
