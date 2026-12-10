@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <base href="../">
-  <script>(function(){function p(h){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='data/'+h;document.head.appendChild(l)}p('collections.json');var m=new URLSearchParams(location.search).get('modo');if(m&&/^[a-z0-9_-]+$/i.test(m)){p(m+'/schedule.json');p(m+'/answers.json')}})()</script>
+  <script>(function(){function p(h){var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='data/'+h;document.head.appendChild(l)}p('collections.json');var m=new URLSearchParams(location.search).get('modo');if(m&&/^[a-z0-9_-]+$/i.test(m)){p(m+'/schedule.json');p(m+'/answers.json')}try{if(localStorage.getItem('epidex:auth')){var s=document.createElement('link');s.rel='modulepreload';s.href='vendor/supabase.js';document.head.appendChild(s)}}catch(e){}})()</script>
   <title>Epidex · ¿Quién es ese Pokémon? Juego diario de adivinar la silueta</title>
   <meta name="description" content="Juego diario gratis: adivina el Pokémon por su silueta, dibujada con círculos que giran (series de Fourier). Un reto diario por generación, de la I a la IX, o todas mezcladas. 6 intentos y comparte tu resultado.">
   <meta name="theme-color" content="#dc2f2f">

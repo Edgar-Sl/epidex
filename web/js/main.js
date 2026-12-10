@@ -175,13 +175,18 @@ async function start() {
     if (!collection) {
       // Menú principal: regiones a un lado y tu Pokédex al otro.
       const date = await today(collections[0]);
-      renderModes({
-        collections,
-        status: (id) => modeStatus(id, date),
-        href: modeUrl,
-        t,
-      });
-      renderHomeDex({ dex: dexStore.load(emptyDex()), collections, dataDir: SITE.dataDir, t });
+      // Se puede repetir: si la nube trae progreso nuevo, se repinta sin recargar.
+      refreshHome = () => {
+        renderModes({
+          collections,
+          status: (id) => modeStatus(id, date),
+          href: modeUrl,
+          t,
+        });
+        renderHomeDex({ dex: dexStore.load(emptyDex()), collections, dataDir: SITE.dataDir, t });
+        updateDexFlap();
+      };
+      refreshHome();
       byId("home-open-dex").addEventListener("click", openDex);
       show("home");
       return;
@@ -269,8 +274,22 @@ async function syncFromLink() {
 
 // ---- Cuenta (Supabase) ---------------------------------------------------------
 
-/** Se espera a la nube como mucho esto antes de empezar a jugar. */
-const CLOUD_WAIT_MS = 3500;
+/**
+ * Lo que se espera a la nube antes de enseñar la partida (con ?modo=): así sale ya
+ * acabada si se jugó en otro dispositivo. El menú no espera nada: se pinta con lo
+ * guardado y se repinta si llega algo nuevo (antes se esperaban hasta 3,5 s con la
+ * pantalla de carga y, si tardaba más, se recargaba la página entera).
+ */
+const CLOUD_WAIT_MS = 1500;
+
+/** Menú principal ya pintado: vuelve a pintarlo con el progreso guardado. */
+let refreshHome = null;
+
+/** Ha llegado progreso nuevo de la nube: el menú se repinta; en una partida, aviso. */
+function progressArrived() {
+  if (document.body.dataset.view === "home" && refreshHome) refreshHome();
+  toast(t("acctUpdated"), { tone: "success", duration: 4000 });
+}
 
 let account = null;
 let friends = null;
@@ -429,9 +448,7 @@ function setupAccount() {
     }
     cloud.sync().then(
       (changes) => {
-        if (changes === 0) return;
-        if (document.body.dataset.view === "home") reloadWithProgress({ notes: [t("acctUpdated")] });
-        else toast(t("acctUpdated"), { tone: "success", duration: 4000 });
+        if (changes > 0) progressArrived();
       },
       () => {},
     );
@@ -489,7 +506,9 @@ async function cloudBeforeStart() {
     console.warn("Cuenta no disponible:", error);
     return { changes: 0, error: null };
   });
-  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), CLOUD_WAIT_MS));
+  const inGame = new URLSearchParams(window.location.search).has("modo");
+  const wait = inGame ? CLOUD_WAIT_MS : 0;
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), wait));
   const first = await Promise.race([ready, timeout]);
   const after = (result) => {
     if (result?.error) account.showError(result.error);
@@ -504,10 +523,7 @@ async function cloudBeforeStart() {
   // La nube tarda: se juega ya y, si trae algo nuevo, se avisa.
   ready.then((result) => {
     after(result);
-    if (result.changes > 0) {
-      if (document.body.dataset.view === "home") reloadWithProgress({ notes: [t("acctUpdated")] });
-      else toast(t("acctUpdated"), { tone: "success", duration: 4000 });
-    }
+    if (result.changes > 0) progressArrived();
   });
 }
 

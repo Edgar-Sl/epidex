@@ -310,6 +310,10 @@ def boot_script(site: SiteSettings, lang: str) -> str:
         "p('collections.json');"
         "var m=new URLSearchParams(location.search).get('modo');"
         "if(m&&/^[a-z0-9_-]+$/i.test(m)){p(m+'/schedule.json');p(m+'/answers.json')}"
+        # Con sesión guardada, la librería de Supabase (≈230 KB) se pide ya, a la vez
+        # que el juego, y no cuando el JS llega a necesitarla (eso retrasaba el arranque).
+        "try{if(localStorage.getItem('epidex:auth')){var s=document.createElement('link');"
+        "s.rel='modulepreload';s.href='vendor/supabase.js';document.head.appendChild(s)}}catch(e){}"
         "})()</script>"
     )
 
