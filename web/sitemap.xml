@@ -12,4 +12,16 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://epidex.app/es/"/>
     <changefreq>daily</changefreq>
   </url>
+  <url>
+    <loc>https://epidex.app/legal/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://epidex.app/legal/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://epidex.app/es/legal/"/>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://epidex.app/es/legal/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://epidex.app/legal/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://epidex.app/es/legal/"/>
+    <changefreq>monthly</changefreq>
+  </url>
 </urlset>

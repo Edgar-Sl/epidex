@@ -4,6 +4,7 @@ import json
 
 from pipeline.site import (
     SiteSettings,
+    asset_versions,
     boot_script,
     build_site,
     module_graph,
@@ -41,7 +42,9 @@ def test_con_dominio_hay_canonica_hreflang_y_sitemap(tmp_path):
     assert '<link rel="canonical" href="https://x.test/es/">' in es
     assert 'hreflang="en" href="https://x.test/"' in es
     assert 'hreflang="x-default" href="https://x.test/"' in es
-    assert sitemap_xml(site).count("<url>") == 2
+    # Portada y legal (quiénes somos, contacto), por idioma.
+    assert sitemap_xml(site).count("<url>") == 4
+    assert "<loc>https://x.test/es/legal/</loc>" in sitemap_xml(site)
     assert "Sitemap: https://x.test/sitemap.xml" in robots_txt(site)
     template = tmp_path / "page.html"
     template.write_text(TEMPLATE, encoding="utf-8")
@@ -167,3 +170,37 @@ def test_huecos_de_anuncios_solo_con_bloques(tmp_path):
     assert ".push({})" in out["ads_push"] and "getClientRects" in out["ads_push"]
     malo = SiteSettings.from_config({"adsense": "pub-1234567890123456", "ad_slot_side": "abc"})
     assert ad_slots(malo, texts)["ads_rails"] == ""
+
+
+def test_versiones_de_css_y_js(tmp_path):
+    """Cada CSS/JS lleva ?v=<huella>: tras publicar no se mezcla con lo viejo de la caché."""
+    web = tmp_path / "web"
+    (web / "css").mkdir(parents=True)
+    (web / "js" / "app").mkdir(parents=True)
+    (web / "css" / "base.css").write_text("body{}")
+    (web / "js" / "main.js").write_text('import "./app/a.js";')
+    (web / "js" / "app" / "a.js").write_text("")
+    v = asset_versions(web)
+    assert set(v) == {"css/base.css", "js/main.js", "js/app/a.js"}
+    site = SiteSettings(name="Juego", languages=("en", "es"))
+    tpl = (
+        '{{base}}{{boot}}<link rel="stylesheet" href="css/base.css">'
+        '<script type="module" src="js/main.js"></script>{{modulepreload}}'
+    )
+    es = render_page(tpl, site, "es", STRINGS, modules=["js/app/a.js"], versions=v)
+    assert f'href="css/base.css?v={v["css/base.css"]}"' in es
+    assert f'src="js/main.js?v={v["js/main.js"]}"' in es
+    assert f'href="../js/app/a.js?v={v["js/app/a.js"]}"' in es
+    # El mapa va antes que cualquier módulo (si no, el navegador lo ignora) y tras <base>.
+    imap = json.loads(es.split('<script type="importmap">')[1].split("</script>")[0])
+    assert imap["imports"]["./js/app/a.js"] == f"./js/app/a.js?v={v['js/app/a.js']}"
+    assert es.index("<base") < es.index("importmap") < es.index("modulepreload")
+    # Cambia el archivo: cambia su URL.
+    (web / "css" / "base.css").write_text("body{color:red}")
+    assert asset_versions(web)["css/base.css"] != v["css/base.css"]
+
+
+def test_recarga_si_la_pagina_se_queda_a_medias():
+    script = boot_script(SiteSettings(languages=("en", "es")), "es")
+    assert "document.readyState!=='loading'" in script and "location.reload()" in script
+    assert "sessionStorage" in script  # una vez por minuto como mucho: sin bucles

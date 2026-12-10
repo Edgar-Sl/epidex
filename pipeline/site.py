@@ -278,9 +278,22 @@ def donate_box(site: SiteSettings, texts: dict[str, Any]) -> str:
     )
 
 
-def boot_script(site: SiteSettings, lang: str) -> str:
+# En el móvil, a veces la respuesta se queda colgada a medias (p. ej. tras el <head>:
+# solo se ve el fondo amarillo, sin rayas ni Pokédex, hasta recargar a mano). Si la
+# página sigue cargando y en STALL_MS no ha llegado nada (ni HTML nuevo ni ningún
+# archivo), se recarga. Una conexión lenta que avanza no se toca.
+STALL_MS = 3000
+# Al tocar un enlace propio: si en NAV_RETRY_MS no se ha ido de la página (la
+# petición ni empezó a llegar), se vuelve a pedir.
+NAV_RETRY_MS = 4000
+
+
+def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None = None) -> str:
     """Script en línea que va al principio del ``<head>``, antes que nada más.
 
+    - Vigila que la página llegue entera (``STALL_MS``) y que los enlaces propios
+      naveguen (``NAV_RETRY_MS``): si algo se queda colgado, lo vuelve a pedir. Como
+      mucho una vez por minuto y dirección (``sessionStorage``): nunca en bucle.
     - En la página del idioma principal, primera visita con el navegador en otro
       idioma: salta a esa versión ya, sin descargar antes el juego en inglés.
       (``js/app/i18n.js`` hace lo mismo; esto solo lo adelanta.)
@@ -302,9 +315,34 @@ def boot_script(site: SiteSettings, lang: str) -> str:
             "if(L.indexOf(c)>=0)w=c}}"
             f"if(w&&w!==L[0]){{location.replace({root}+w+'/'+location.search+location.hash);return}}"
         )
+    supabase = versioned("vendor/supabase.js", versions)
+    watchdog = (
+        # again(u): ¿se puede volver a pedir u? (una vez por minuto como mucho)
+        "var K='epidex:stall';function again(u){try{var n=Date.now(),"
+        "r=JSON.parse(sessionStorage.getItem(K)||'null');"
+        "if(r&&r.u===u&&n-r.t<60000)return false;"
+        "sessionStorage.setItem(K,JSON.stringify({u:u,t:n}));return true}catch(e){return false}}"
+        # Carga parada: ni elementos nuevos ni archivos terminados en STALL_MS.
+        "var g='',q=0,iv=setInterval(function(){"
+        "if(document.readyState!=='loading'){clearInterval(iv);return}"
+        "var s=document.getElementsByTagName('*').length+':'"
+        "+performance.getEntriesByType('resource').length;"
+        "if(s!==g){g=s;q=0;return}"
+        f"if((q+=500)>={STALL_MS}){{clearInterval(iv);if(again(location.href))location.reload()}}"
+        "},500);"
+        # Enlace propio que no navega: se vuelve a pedir.
+        "addEventListener('click',function(e){"
+        "var a=e.target&&e.target.closest&&e.target.closest('a[href]');"
+        "if(!a||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey"
+        "||a.target||a.hasAttribute('download')||a.origin!==location.origin"
+        "||(a.pathname===location.pathname&&a.search===location.search))return;"
+        f"var h=a.href,t=setTimeout(function(){{if(again(h))location.assign(h)}},{NAV_RETRY_MS});"
+        "addEventListener('pagehide',function(){clearTimeout(t)},{once:true})});"
+    )
     return (
         "<script>(function(){"
         + redirect
+        + watchdog
         + "function p(h){var l=document.createElement('link');l.rel='preload';l.as='fetch';"
         "l.crossOrigin='anonymous';l.href='data/'+h;document.head.appendChild(l)}"
         "p('collections.json');"
@@ -313,9 +351,58 @@ def boot_script(site: SiteSettings, lang: str) -> str:
         # Con sesión guardada, la librería de Supabase (≈230 KB) se pide ya, a la vez
         # que el juego, y no cuando el JS llega a necesitarla (eso retrasaba el arranque).
         "try{if(localStorage.getItem('epidex:auth')){var s=document.createElement('link');"
-        "s.rel='modulepreload';s.href='vendor/supabase.js';document.head.appendChild(s)}}catch(e){}"
+        f"s.rel='modulepreload';s.href='{supabase}';document.head.appendChild(s)}}}}catch(e){{}}"
         "})()</script>"
     )
+
+
+def asset_versions(web_dir: Path) -> dict[str, str]:
+    """Huella (8 hex del contenido) de cada CSS y JS: ``{"css/base.css": "1a2b3c4d"}``.
+
+    Cloudflare deja CSS y JS 4 h en la caché del navegador, pero el HTML se pide
+    siempre: tras publicar, el móvil juntaba la página nueva con archivos viejos.
+    Con ``?v=<huella>`` cada versión tiene su propia URL y nunca se mezclan.
+    """
+    import hashlib
+
+    out = {}
+    for pattern in ("css/*.css", "js/**/*.js", "vendor/*.js"):
+        for path in sorted(web_dir.glob(pattern)):
+            rel = path.relative_to(web_dir).as_posix()
+            out[rel] = hashlib.md5(path.read_bytes()).hexdigest()[:8]
+    return out
+
+
+def versioned(rel: str, versions: dict[str, str] | None) -> str:
+    """``rel`` con ``?v=<huella>`` si se conoce su versión."""
+    v = (versions or {}).get(rel)
+    return f"{rel}?v={v}" if v else rel
+
+
+def version_links(page: str, versions: dict[str, str] | None) -> str:
+    """Añade ``?v=`` a las hojas de estilo y scripts de la plantilla (``href="css/…"``)."""
+    if not versions:
+        return page
+    return re.sub(
+        r'((?:href|src)=")((?:\.\./)*)((?:css|js)/[^"?]+)(")',
+        lambda m: m[1] + m[2] + versioned(m[3], versions) + m[4],
+        page,
+    )
+
+
+def import_map(versions: dict[str, str] | None) -> str:
+    """``<script type="importmap">``: cada módulo, a su URL con versión.
+
+    Los ``import "./x.js"`` de dentro de los módulos no llevan versión; el mapa
+    los lleva a ``x.js?v=…``. Va antes de cualquier módulo o ``modulepreload``
+    (si no, el navegador lo ignora). Las rutas se resuelven con ``<base>``.
+    """
+    mods = {k: v for k, v in (versions or {}).items() if k.endswith(".js")}
+    if not mods:
+        return ""
+    imports = {f"./{k}": f"./{k}?v={v}" for k, v in mods.items()}
+    data = json.dumps({"imports": imports}, separators=(",", ":"))
+    return f'<script type="importmap">{data}</script>'
 
 
 def module_graph(js_dir: Path, entry: str = "main.js") -> list[str]:
@@ -347,6 +434,7 @@ def render_page(
     strings: dict[str, dict[str, Any]],
     levels: tuple[int, ...] = DEFAULT_LEVELS,
     modules: list[str] | None = None,
+    versions: dict[str, str] | None = None,
 ) -> str:
     """Rellena la plantilla para un idioma.
 
@@ -384,6 +472,7 @@ def render_page(
         for o in others
         if "locale" in strings[o]
     )
+    up = "../" * path.count("/")
     og_image = "og/epidex.png" if lang == site.languages[0] else f"og/{lang}/epidex.png"
     values = {
         "lang": lang,
@@ -399,11 +488,11 @@ def render_page(
         "json_ld": json_ld(site, lang, texts),
         "analytics": analytics_tag(site) + adsense_tag(site),
         **ad_slots(site, texts),
-        "boot": boot_script(site, lang),
+        "boot": import_map(versions) + boot_script(site, lang, versions),
         # Con la ruta desde la propia página (sin contar con <base>): Cloudflare las
         # copia a la cabecera Link (Early Hints) y ahí <base> no cuenta.
         "modulepreload": "\n  ".join(
-            f'<link rel="modulepreload" href="{"../" * path.count("/")}{html.escape(m)}">'
+            f'<link rel="modulepreload" href="{up}{html.escape(versioned(m, versions))}">'
             for m in modules or []
         ),
         "donate": donate_box(site, texts),
@@ -420,7 +509,7 @@ def render_page(
         out = out.replace("{{" + key + "}}", value)
     if "{{" in out:
         raise ValueError(f"Marcadores sin rellenar en la plantilla: {out[out.index('{{') :][:40]}")
-    return out
+    return version_links(out, versions)
 
 
 LEGAL_LABELS = {
@@ -430,7 +519,11 @@ LEGAL_LABELS = {
 
 
 def render_legal(
-    template: str, site: SiteSettings, lang: str, strings: dict[str, dict[str, Any]]
+    template: str,
+    site: SiteSettings,
+    lang: str,
+    strings: dict[str, dict[str, Any]],
+    versions: dict[str, str] | None = None,
 ) -> str:
     """Página de aviso legal y privacidad de un idioma (``site/legal.html``).
 
@@ -476,7 +569,7 @@ def render_legal(
         out = out.replace("{{" + key + "}}", value)
     if "{{" in out:
         raise ValueError(f"Marcadores sin rellenar en legal: {out[out.index('{{') :][:40]}")
-    return out
+    return version_links(out, versions)
 
 
 def robots_txt(site: SiteSettings) -> str:
@@ -497,6 +590,17 @@ def sitemap_xml(site: SiteSettings) -> str:
     entries = "\n".join(
         f"  <url>\n    <loc>{html.escape(site.absolute(site.path(lang)))}</loc>{links}"
         "\n    <changefreq>daily</changefreq>\n  </url>"
+        for lang in site.languages
+    )
+    # Quiénes somos, contacto y aviso legal: también para los buscadores.
+    legal_links = "".join(
+        f'\n    <xhtml:link rel="alternate" hreflang="{lang}" '
+        f'href="{html.escape(site.absolute(site.path(lang) + "legal/"))}"/>'
+        for lang in site.languages
+    )
+    entries += "".join(
+        f"\n  <url>\n    <loc>{html.escape(site.absolute(site.path(lang) + 'legal/'))}</loc>"
+        f"{legal_links}\n    <changefreq>monthly</changefreq>\n  </url>"
         for lang in site.languages
     )
     return (
@@ -523,10 +627,11 @@ def build_site(
     strings = load_strings(template_path.parent / "strings.json")
     written = []
     modules = module_graph(web_dir / "js")
+    versions = asset_versions(web_dir)
     for lang in site.languages:
         dest = web_dir / site.path(lang) / "index.html"
         dest.parent.mkdir(parents=True, exist_ok=True)
-        page = render_page(template, site, lang, strings, levels, modules)
+        page = render_page(template, site, lang, strings, levels, modules, versions)
         dest.write_text(page, encoding="utf-8")
         written.append(dest)
     legal_template = template_path.parent / "legal.html"
@@ -536,7 +641,8 @@ def build_site(
         for lang in site.languages:
             dest = web_dir / site.path(lang) / "legal" / "index.html"
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(render_legal(legal_html, site, lang, legal_strings), encoding="utf-8")
+            page = render_legal(legal_html, site, lang, legal_strings, versions)
+            dest.write_text(page, encoding="utf-8")
             written.append(dest)
         if site.legal.missing():
             logger.warning(

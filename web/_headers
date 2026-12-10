@@ -1,8 +1,15 @@
-# Cabeceras de Cloudflare Pages. Lo que no se nombra aquí (HTML, JS, CSS,
-# calendarios) se revalida en cada visita para que los cambios lleguen al momento.
+# Cabeceras de Cloudflare Pages. Lo que no se nombra aquí (HTML, calendarios) se
+# revalida en cada visita para que los cambios lleguen al momento. Ojo: el JS sale con
+# max-age=14400 por el «Browser Cache TTL» de la zona en Cloudflare, no por este archivo.
 
 # Fuentes: no cambian nunca.
 /fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Hojas de estilo: las páginas las piden con ?v=<huella> (pipeline/site.py), así que
+# cada versión tiene su URL y se pueden guardar un año sin volver a preguntar.
+# El JS no: sin import map (navegadores viejos) los módulos se piden sin versión.
+/css/*
   Cache-Control: public, max-age=31536000, immutable
 
 # Puzzles y arte: el nombre es un hash del Pokémon y casi nunca cambian.

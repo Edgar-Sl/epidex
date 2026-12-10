@@ -499,9 +499,10 @@
  *    aparta (padding) y ui/fit.js la encoge lo que marque --rail-space.
  * Si Google no tiene anuncio, el hueco desaparece; el rótulo solo sale con anuncio.
  */
+/* Con aire debajo: los botones de la Pokédex no quedan pegados al anuncio (clics sin querer). */
 .ad-top {
   min-height: 66px;
-  margin: max(6px, env(safe-area-inset-top)) auto -4px;
+  margin: max(6px, env(safe-area-inset-top)) auto 12px;
   text-align: center;
   line-height: 0;
 }

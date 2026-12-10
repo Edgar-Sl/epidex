@@ -81,7 +81,9 @@
     "battle_sub": "Epicycle duels",
     "ranking": "Ranking",
     "battle_title": "Pokémon battle",
-    "ad_label": "Advertisement"
+    "ad_label": "Advertisement",
+    "about_link": "About",
+    "contact_link": "Contact"
   },
   "es": {
     "locale": "es_ES",
@@ -164,6 +166,8 @@
     "battle_sub": "Duelos de epiciclos",
     "ranking": "Ranking",
     "battle_title": "Combate Pokémon",
-    "ad_label": "Publicidad"
+    "ad_label": "Publicidad",
+    "about_link": "Quiénes somos",
+    "contact_link": "Contacto"
   }
 }
