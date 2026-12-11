@@ -20,6 +20,7 @@ import { SITE } from "./config.js";
 import { readProgress } from "./progress.js";
 import { deriveProgress, guestItems, playingGames, progressToWrite } from "../core/account-progress.js";
 import { isSyncedKey, mergeProgress, sameJson } from "../core/sync.js";
+import { dateInTimeZone } from "../core/dates.js";
 import { cleanName, fallbackName } from "../core/avatar.js";
 
 const PREFIX = "epidex:v1:"; // el de app/storage.js
@@ -257,6 +258,28 @@ function writeLocal(entries) {
   }
 }
 
+/** Partidas ya reenviadas en esta visita (para no insistir con las que no valen). */
+const resent = new Set();
+
+/**
+ * Partidas acabadas en este navegador que no están en la cuenta, de `since` en
+ * adelante (el servidor solo acepta las de hoy y ayer).
+ * @param {Record<string, any>} local
+ * @param {{mode: string, date: string}[]} rows
+ * @param {string} since "AAAA-MM-DD"
+ * @returns {{mode: string, date: string, game: object}[]}
+ */
+export function finishedNotInAccount(local, rows, since) {
+  const have = new Set(rows.map((r) => `${r.mode}|${r.date}`));
+  const out = [];
+  for (const [key, game] of Object.entries(local)) {
+    if (!key.endsWith(":game") || !game?.date || game.date < since || game.status === "playing") continue;
+    const mode = key.slice(0, -5);
+    if (!have.has(`${mode}|${game.date}`)) out.push({ mode, date: game.date, game });
+  }
+  return out;
+}
+
 let syncChain = Promise.resolve(0);
 
 /**
@@ -322,7 +345,22 @@ async function syncNow() {
     if (error) throw error;
     if (gameError) throw gameError;
 
-    const changed = progressToWrite(readProgress(), deriveProgress(rows ?? [], names));
+    // Partidas acabadas aquí que la cuenta no tiene (p. ej. rechazadas porque el
+    // calendario del servidor estaba sin actualizar): se reenvían, una vez por visita.
+    // Si no, la Pokédex se rehacía sin ellas. Lo repetido el servidor lo ignora.
+    let results = rows ?? [];
+    const yesterday = dateInTimeZone("Europe/Madrid", new Date(Date.now() - 86400000)); // «ayer» con el reloj del servidor (game_today)
+    const missing = finishedNotInAccount(readProgress(), results, yesterday).filter((p) => !resent.has(`${p.mode}|${p.date}`));
+    if (missing.length) {
+      for (const p of missing) resent.add(`${p.mode}|${p.date}`);
+      writePending([...readPending(), ...missing.map((p) => ({ ...p, user: user.id }))]);
+      await flushPending(sb);
+      const again = await sb.from("results").select("mode, date, puzzle_id, answer, status, score, game").eq("user_id", user.id);
+      if (again.error) throw again.error;
+      results = again.data ?? [];
+    }
+
+    const changed = progressToWrite(readProgress(), deriveProgress(results, names));
     writeLocal(changed);
     let count = Object.keys(changed).length;
 

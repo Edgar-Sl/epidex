@@ -8,6 +8,12 @@ puzzles) y:
 ``python -m pipeline.supabase seed``
     Escribe ``supabase/daily_answers.sql`` para pegarlo en el SQL Editor.
 
+``python -m pipeline.supabase calendar --ref <ref>``
+    Sube solo el calendario (token en ``SUPABASE_ACCESS_TOKEN``). Hay que hacerlo
+    cada vez que ``pipeline.build`` cambie días aún no jugados: si no, el servidor
+    rechaza esas partidas («wrong puzzle») y no entran en la Pokédex de quien juega
+    con cuenta (pasó el 2026-12-11).
+
 ``python -m pipeline.supabase setup --ref <ref> --token <token> [--google-id … --google-secret …]``
     Lo hace todo con la Management API de Supabase: crea las tablas
     (``supabase/schema.sql``), sube el calendario, configura el inicio de sesión
@@ -124,21 +130,31 @@ def write_js_config(url: str, key: str, path: Path) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def setup(args: argparse.Namespace) -> None:
-    """Configura el proyecto entero (tablas, calendario, inicio de sesión, clave)."""
+def _token(args: argparse.Namespace) -> str:
     token = args.token or os.environ.get("SUPABASE_ACCESS_TOKEN", "")
     if not token:
         raise SystemExit("Falta el token (--token o SUPABASE_ACCESS_TOKEN).")
+    return token
+
+
+def upload_calendar(token: str, ref: str) -> int:
+    """Sube (o actualiza) el calendario secreto entero. Devuelve cuántos días."""
+    rows = daily_answers(ROOT / "web" / "data")
+    for statement in daily_answers_sql(rows):
+        run_sql(token, ref, statement)
+    return len(rows)
+
+
+def setup(args: argparse.Namespace) -> None:
+    """Configura el proyecto entero (tablas, calendario, inicio de sesión, clave)."""
+    token = _token(args)
     ref = args.ref
     site = args.site.rstrip("/") + "/"
 
     print("1/4 Tablas y reglas (supabase/schema.sql)…")
     run_sql(token, ref, (ROOT / "supabase" / "schema.sql").read_text(encoding="utf-8"))
 
-    rows = daily_answers(ROOT / "web" / "data")
-    print(f"2/4 Calendario secreto: {len(rows)} días…")
-    for statement in daily_answers_sql(rows):
-        run_sql(token, ref, statement)
+    print(f"2/4 Calendario secreto: {upload_calendar(token, ref)} días")
 
     print("3/4 Inicio de sesión…")
     auth: dict[str, Any] = {
@@ -173,6 +189,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("seed", help="Escribe supabase/daily_answers.sql")
+    c = sub.add_parser("calendar", help="Sube solo el calendario secreto")
+    c.add_argument("--ref", required=True, help="Id del proyecto (lo de antes de .supabase.co)")
+    c.add_argument("--token", help="Personal access token (o SUPABASE_ACCESS_TOKEN)")
     s = sub.add_parser("setup", help="Configura el proyecto de Supabase entero")
     s.add_argument("--ref", required=True, help="Id del proyecto (lo de antes de .supabase.co)")
     s.add_argument("--token", help="Personal access token (o SUPABASE_ACCESS_TOKEN)")
@@ -191,6 +210,8 @@ def main(argv: list[str] | None = None) -> None:
         )
         out.write_text(header + "\n\n".join(daily_answers_sql(rows)) + "\n", encoding="utf-8")
         print(f"{out.relative_to(ROOT)}: {len(rows)} días")
+    elif args.command == "calendar":
+        print(f"Calendario subido: {upload_calendar(_token(args), args.ref)} días")
     else:
         setup(args)
 
