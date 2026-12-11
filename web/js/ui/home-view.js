@@ -5,6 +5,37 @@
 import { DEX_SIZE, GENERATION_RANGES, dexCounts, recentCatches } from "../core/dex.js";
 import { byId, h } from "./dom.js";
 
+// Los tres iniciales de cada región, pixelados en los verdes del LCD (pipeline/art.py
+// los genera en data/menu/<id>.png): quien no sepa qué es «Johto» los reconoce.
+const STARTERS = {
+  gen1: "Bulbasaur · Charmander · Squirtle",
+  gen2: "Chikorita · Cyndaquil · Totodile",
+  gen3: "Treecko · Torchic · Mudkip",
+  gen4: "Turtwig · Chimchar · Piplup",
+  gen5: "Snivy · Tepig · Oshawott",
+  gen6: "Chespin · Fennekin · Froakie",
+  gen7: "Rowlet · Litten · Popplio",
+  gen8: "Grookey · Scorbunny · Sobble",
+  gen9: "Sprigatito · Fuecoco · Quaxly",
+};
+
+/** Ventanita LCD: "Gen I" y, si hay, los iniciales. */
+function kicker(c, menu, dataDir) {
+  const names = STARTERS[c.id];
+  if (!names || !dataDir) return h("span", { class: "mode-kicker", text: menu.kicker });
+  return h(
+    "span",
+    { class: "mode-kicker mode-kicker--starters", title: names },
+    h("span", { text: menu.kicker }),
+    h("img", {
+      class: "mode-starters",
+      src: `${dataDir}/menu/${c.id}.png`,
+      alt: "",
+      decoding: "async",
+    }),
+  );
+}
+
 /**
  * Cartuchos de las regiones, con cómo te ha ido hoy en cada una.
  * @param {Object} options
@@ -12,8 +43,9 @@ import { byId, h } from "./dom.js";
  * @param {(id: string) => {kind: string, score?: string}} options.status
  * @param {(id: string) => string} options.href
  * @param {(key: string, values?: object) => string} options.t
+ * @param {string} [options.dataDir] Para las miniaturas de los iniciales.
  */
-export function renderModes({ collections, status, href, t }) {
+export function renderModes({ collections, status, href, t, dataDir }) {
   const text = {
     won: (s) => `✓ ${s.score}`,
     lost: () => "✗",
@@ -28,7 +60,7 @@ export function renderModes({ collections, status, href, t }) {
       return h(
         "a",
         { class: `mode-card${c.id === "all" ? " mode-card--all" : ""}`, href: href(c.id) },
-        h("span", { class: "mode-kicker", text: menu.kicker }),
+        kicker(c, menu, dataDir),
         h("span", { class: "mode-name", text: menu.name }),
         h("span", { class: "mode-detail", text: menu.detail }),
         h("span", { class: `mode-status mode-status--${s.kind}`, text: text[s.kind](s) }),

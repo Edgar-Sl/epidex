@@ -210,6 +210,7 @@ async function start() {
           status: (id) => modeStatus(id, date),
           href: modeUrl,
           t,
+          dataDir: SITE.dataDir,
         });
         renderHomeDex({ dex: dexStore.load(emptyDex()), collections, dataDir: SITE.dataDir, t });
         updateDexFlap();

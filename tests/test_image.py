@@ -83,3 +83,23 @@ def test_proveedor_con_png_transparente(tmp_path):
     assert signed_area(shape.points) < 0
     with pytest.raises(KeyError):
         provider.get_shape("999")
+
+
+def test_iniciales_del_menu_en_los_verdes_del_lcd(tmp_path):
+    from PIL import Image, ImageDraw
+
+    from pipeline.art import LCD, STARTERS, export_menu_sprites
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    for ids in STARTERS.values():
+        for pid in ids:
+            im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+            ImageDraw.Draw(im).ellipse((40, 30, 160, 190), fill=(200, 80, 40, 255))
+            im.save(raw / f"{pid}.png")
+    paths = export_menu_sprites(raw, tmp_path / "menu")
+    assert [p.stem for p in paths] == list(STARTERS)
+    strip = Image.open(paths[0]).convert("RGBA")
+    assert strip.height <= 32
+    colors = {c[:3] for _, c in strip.getcolors(10_000) if c[3]}
+    assert colors <= set(LCD) and (LCD[2] in colors)  # solo verdes, y con contorno

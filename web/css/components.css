@@ -1299,6 +1299,33 @@ kbd {
   line-height: 1.2;
 }
 
+/* Con los iniciales de la región (ui/home-view.js), pixelados como en una Game Boy:
+   el texto a la izquierda y ellos a la derecha, sin agrandar la ventanita. */
+.mode-kicker--starters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mode-kicker--starters > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Si no caben (móvil, "Gen VIII"), encogen ellos y no el texto. */
+.mode-starters {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 26px;
+  margin: -3px -2px -3px 0;
+  object-fit: contain;
+  object-position: right center;
+  image-rendering: pixelated;
+}
+
 .mode-name {
   grid-area: name;
   min-width: 0;
