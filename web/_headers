@@ -18,10 +18,14 @@
 /data/*/art/*
   Cache-Control: public, max-age=86400
 
+# Sin la cabecera Link que Cloudflare copia de los <link rel="modulepreload">: con
+# ella Chrome bajaba cada módulo dos veces y empezaba antes de leer el import map
+# (avisos «import map rule ... was removed»). Las precargas siguen en el HTML.
 # Seguridad, en todas las páginas. Sin una CSP completa a propósito: AdSense, el
 # aviso de cookies de Google, el acceso con Google y GoatCounter cargan de muchos
 # dominios y una lista incompleta rompería los anuncios o el inicio de sesión.
 /*
+  ! Link
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'

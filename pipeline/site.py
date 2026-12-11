@@ -308,26 +308,9 @@ def donate_box(site: SiteSettings, texts: dict[str, Any]) -> str:
     )
 
 
-# En el móvil, a veces la respuesta se queda colgada a medias (p. ej. tras el <head>:
-# solo se ve el fondo amarillo, sin rayas ni Pokédex, hasta recargar a mano). Si la
-# página sigue cargando y en STALL_MS no ha llegado nada (ni HTML nuevo ni ningún
-# archivo), se recarga. Una conexión lenta que avanza no se toca.
-STALL_MS = 3000
-# Al tocar un enlace propio: si en NAV_RETRY_MS no se ha ido de la página (la
-# petición ni empezó a llegar), se vuelve a pedir.
-NAV_RETRY_MS = 4000
-CSS_STALL_MS = 20000  # con una hoja de estilos aún bajando: red lenta, no atasco
-# Reintentos por dirección en 2 minutos (luego se deja, para no recargar sin fin).
-RETRIES = 3
-
-
 def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None = None) -> str:
     """Script en línea que va al principio del ``<head>``, antes que nada más.
 
-    - Vigila que la página llegue entera (``STALL_MS``) y que los enlaces propios
-      naveguen (``NAV_RETRY_MS``): si algo se queda colgado, lo vuelve a pedir. Como
-      mucho ``RETRIES`` veces en 2 minutos por dirección (``sessionStorage``): nunca
-      en bucle. También recarga si una hoja de estilos no ha llegado.
     - En la página del idioma principal, primera visita con el navegador en otro
       idioma: salta a esa versión ya, sin descargar antes el juego en inglés.
       (``js/app/i18n.js`` hace lo mismo; esto solo lo adelanta.)
@@ -350,53 +333,6 @@ def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None =
             f"if(w&&w!==L[0]){{location.replace({root}+w+'/'+location.search+location.hash);return}}"
         )
     supabase = versioned("vendor/supabase.js", versions)
-    watchdog = (
-        # again(u): ¿se puede volver a pedir u? Hasta RETRIES veces en 2 minutos: si el
-        # reintento también se atasca, hay otro (con uno solo se quedaba amarilla).
-        "var K='epidex:stall';function again(u){try{var n=Date.now(),"
-        "r=JSON.parse(sessionStorage.getItem(K)||'null');if(!r||r.u!==u||!r.l)r={u:u,l:[]};"
-        "r.l=r.l.filter(function(x){return n-x<120000});"
-        f"if(r.l.length>={RETRIES})return false;r.l.push(n);"
-        "sessionStorage.setItem(K,JSON.stringify(r));return true}catch(e){return false}}"
-        # Una hoja de estilos que no ha llegado (la página se ve «sin CSS»): recarga.
-        "addEventListener('DOMContentLoaded',function(){"
-        "var l=document.querySelectorAll('link[rel=stylesheet]');"
-        # (si falla, Chrome deja una hoja vacía: sin reglas)
-        "for(var i=0;i<l.length;i++){var c=0;try{c=l[i].sheet.cssRules.length}catch(e){}"
-        "if(!c){if(again(location.href))location.reload();return}}});"
-        # Carga parada: mientras llega la página, ni elementos nuevos ni archivos propios
-        # terminados en STALL_MS. Solo cuentan los del propio sitio: los anuncios cargan
-        # cosas sin parar y hacían creer que avanzaba (se quedaba amarilla con rayas).
-        # Si aún falta alguna hoja de estilos, puede ser red lenta y no atasco (con poca
-        # cobertura una hoja tarda más de STALL_MS y recargaba sin motivo): se espera
-        # hasta CSS_STALL_MS.
-        "var g='',q=0,iv=setInterval(function(){"
-        "if(document.readyState!=='loading'){clearInterval(iv);return}"
-        "var r=performance.getEntriesByType('resource'),o=0;"
-        "for(var i=0;i<r.length;i++)if(r[i].name.indexOf(location.origin+'/')===0)o++;"
-        "var s=document.getElementsByTagName('*').length+':'+o;"
-        "if(s!==g){g=s;q=0;return}"
-        "var c=document.querySelectorAll('link[rel=stylesheet]'),m=" + str(STALL_MS) + ";"
-        f"for(i=0;i<c.length;i++)if(!c[i].sheet)m={CSS_STALL_MS};"
-        "if((q+=500)>=m){clearInterval(iv);if(again(location.href))location.reload()}"
-        "},500);"
-        # Enlaces propios sin anuncio viñeta de AdSense: Google intercepta el toque,
-        # añade #google_vignette y, sin anuncio que poner (p. ej. en revisión), en
-        # Chrome para Android la página se quedaba amarilla. Se marca el enlace al
-        # empezar a tocarlo, antes de que el clic llegue a AdSense.
-        "addEventListener('pointerdown',function(e){"
-        "var a=e.target&&e.target.closest&&e.target.closest('a[href]');"
-        "if(a&&a.origin===location.origin){a.setAttribute('data-google-vignette','false');"
-        "a.setAttribute('data-google-interstitial','false')}},true);"
-        # Enlace propio que no navega: se vuelve a pedir.
-        "addEventListener('click',function(e){"
-        "var a=e.target&&e.target.closest&&e.target.closest('a[href]');"
-        "if(!a||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey"
-        "||a.target||a.hasAttribute('download')||a.origin!==location.origin"
-        "||(a.pathname===location.pathname&&a.search===location.search))return;"
-        f"var h=a.href,t=setTimeout(function(){{if(again(h))location.assign(h)}},{NAV_RETRY_MS});"
-        "addEventListener('pagehide',function(){clearTimeout(t)},{once:true})});"
-    )
     # La web se guarda en el móvil (web/sw.js): cambiar de pantalla no espera a la red.
     # Solo con https (en local, con python -m http.server, se vería siempre lo de la
     # visita anterior); epidex:sw lo activa a mano para probarlo.
@@ -408,7 +344,6 @@ def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None =
     return (
         "<script>(function(){"
         + redirect
-        + watchdog
         + offline
         + "function p(h){var l=document.createElement('link');l.rel='preload';l.as='fetch';"
         "l.crossOrigin='anonymous';l.href='data/'+h;document.head.appendChild(l)}"

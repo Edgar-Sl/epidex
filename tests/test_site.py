@@ -207,12 +207,8 @@ def test_versiones_de_css_y_js(tmp_path):
     assert asset_versions(web)["css/base.css"] != v["css/base.css"]
 
 
-def test_recarga_si_la_pagina_se_queda_a_medias():
+def test_arranque_sin_recargas_y_con_service_worker():
     script = boot_script(SiteSettings(languages=("en", "es")), "es")
-    assert "location.reload()" in script
-    # Vigila mientras llega la página, y solo cuenta archivos del propio sitio
-    # (los anuncios no deben hacer creer que la página avanza).
-    assert "document.readyState!=='loading'" in script and "location.origin+'/'" in script
-    assert "sessionStorage" in script  # pocos reintentos seguidos: sin bucles
-    # Los enlaces propios no llevan anuncio viñeta (dejaban la página amarilla en Android).
-    assert "data-google-vignette','false'" in script
+    # El vigilante de recargas se quitó: la pantalla amarilla era el script de anuncios.
+    assert "location.reload()" not in script and "setInterval" not in script
+    assert "serviceWorker.register('sw.js')" in script
