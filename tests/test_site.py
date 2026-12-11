@@ -212,3 +212,5 @@ def test_recarga_si_la_pagina_se_queda_a_medias():
     # (los anuncios no deben hacer creer que la página avanza).
     assert "document.readyState!=='loading'" in script and "location.origin+'/'" in script
     assert "sessionStorage" in script  # pocos reintentos seguidos: sin bucles
+    # Los enlaces propios no llevan anuncio viñeta (dejaban la página amarilla en Android).
+    assert "data-google-vignette','false'" in script

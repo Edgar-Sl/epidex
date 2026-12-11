@@ -376,6 +376,14 @@ def boot_script(site: SiteSettings, lang: str, versions: dict[str, str] | None =
         f"for(i=0;i<c.length;i++)if(!c[i].sheet)m={CSS_STALL_MS};"
         "if((q+=500)>=m){clearInterval(iv);if(again(location.href))location.reload()}"
         "},500);"
+        # Enlaces propios sin anuncio viñeta de AdSense: Google intercepta el toque,
+        # añade #google_vignette y, sin anuncio que poner (p. ej. en revisión), en
+        # Chrome para Android la página se quedaba amarilla. Se marca el enlace al
+        # empezar a tocarlo, antes de que el clic llegue a AdSense.
+        "addEventListener('pointerdown',function(e){"
+        "var a=e.target&&e.target.closest&&e.target.closest('a[href]');"
+        "if(a&&a.origin===location.origin){a.setAttribute('data-google-vignette','false');"
+        "a.setAttribute('data-google-interstitial','false')}},true);"
         # Enlace propio que no navega: se vuelve a pedir.
         "addEventListener('click',function(e){"
         "var a=e.target&&e.target.closest&&e.target.closest('a[href]');"
