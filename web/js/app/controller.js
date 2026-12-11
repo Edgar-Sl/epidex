@@ -30,7 +30,6 @@ import { Autocomplete } from "../ui/autocomplete.js";
 import { burstConfetti } from "../ui/confetti.js";
 import { byId, h, replayAnimation } from "../ui/dom.js";
 import { enableTypeAnywhere, hasFinePointer } from "../ui/keyboard.js";
-import { enableTypingMode } from "../ui/typing.js";
 import { renderStats } from "../ui/stats-view.js";
 import { SITE } from "./config.js";
 import { LANG, LOCALE, t } from "./i18n.js";
@@ -152,7 +151,6 @@ export class GameController {
     this.ui.shareMore.hidden = !canShareNatively();
     this.ui.shareMore.addEventListener("click", () => this.share());
     enableTypeAnywhere(this.ui.input);
-    enableTypingMode(this.ui.input, /** @type {HTMLElement} */ (document.querySelector(".screen-bezel")));
 
     // Partida ya acabada (p. ej. al recargar): que esté en la Pokédex.
     if (isOver(this.state)) this.recordDex();
