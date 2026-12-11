@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -87,7 +87,11 @@ def collection_hints(collection: Collection, settings: Settings) -> dict[str, di
 
 
 def build_collection(
-    collection: Collection, provider: ShapeProvider, settings: Settings, out_dir: Path
+    collection: Collection,
+    provider: ShapeProvider,
+    settings: Settings,
+    out_dir: Path,
+    reshuffle_from: date | None = None,
 ) -> BuildResult:
     """Genera puzzles, respuestas y calendario de una colección.
 
@@ -98,6 +102,8 @@ def build_collection(
         collection: Colección a generar.
         provider: Proveedor de formas de la colección.
         settings: Configuración global (niveles, puntos, calendario...).
+        reshuffle_from: Si se da, el calendario se rehace desde ese día (los
+            anteriores se conservan); si no, se conserva entero.
         out_dir: Carpeta de salida de esta colección.
 
     Returns:
@@ -147,7 +153,7 @@ def build_collection(
     # Se conserva el calendario anterior entero, no solo hasta hoy: el servidor tiene
     # una copia (Supabase, daily_answers) y, si regenerar barajaba los días futuros,
     # rechazaba las partidas con cuenta (pasó el 2026-12-11). Para barajar de nuevo,
-    # borra schedule.json y sube el calendario (python -m pipeline.supabase calendar).
+    # usa --reshuffle-from y sube el calendario (python -m pipeline.supabase calendar).
     schedule_path = out_dir / "schedule.json"
     previous = (
         json.loads(schedule_path.read_text(encoding="utf-8")) if schedule_path.exists() else None
@@ -163,7 +169,12 @@ def build_collection(
         sched.seed,
         sched.timezone,
         min_gap=sched.min_gap,
-        frozen=frozen_days(previous, sched.start_date, date.max, ids),
+        frozen=frozen_days(
+            previous,
+            sched.start_date,
+            reshuffle_from - timedelta(days=1) if reshuffle_from else date.max,
+            ids,
+        ),
     )
     write_json(out_dir / "schedule.json", schedule)
 
@@ -208,6 +219,12 @@ def main(argv: list[str] | None = None) -> None:
         action="append",
         help="Id de una colección a generar (se puede repetir). Por defecto, todas.",
     )
+    parser.add_argument(
+        "--reshuffle-from",
+        type=date.fromisoformat,
+        help="Rehace el calendario desde este día (AAAA-MM-DD; p. ej. para meter Pokémon "
+        "nuevos o quitar excluidos). Después, súbelo a Supabase.",
+    )
     args = parser.parse_args(argv)
     setup_logging(args.verbose)
 
@@ -219,7 +236,11 @@ def main(argv: list[str] | None = None) -> None:
         collection = load_collection(settings.collection_path(collection_id))
         provider = create_provider(collection.provider, settings)
         result = build_collection(
-            collection, provider, settings, settings.web_data_dir / collection.id
+            collection,
+            provider,
+            settings,
+            settings.web_data_dir / collection.id,
+            reshuffle_from=args.reshuffle_from,
         )
         errors = [p.errors for p in result.puzzles]
         logger.info(
@@ -259,6 +280,12 @@ def main(argv: list[str] | None = None) -> None:
         )
         logger.info("Páginas: %s", ", ".join(str(p.relative_to(settings.root)) for p in written))
     logger.info("Listo: %d colección(es) generada(s).", len(built))
+    if args.reshuffle_from:
+        logger.warning(
+            "Calendario rehecho desde %s: súbelo ya a Supabase "
+            "(python -m pipeline.supabase calendar --ref …) o se rechazarán las partidas.",
+            args.reshuffle_from,
+        )
 
 
 if __name__ == "__main__":

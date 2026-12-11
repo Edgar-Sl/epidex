@@ -120,3 +120,16 @@ def test_agujeros_grandes_se_abren_y_los_pequenos_se_rellenan():
     points = trace_boundary(out)
     # El contorno pasa por dentro del aro (rodea el agujero).
     assert (np.hypot(points[:, 1] - 40, points[:, 0] - 40) < 16).any()
+
+
+def test_piezas_sueltas_se_unen_al_cuerpo():
+    from pipeline.sources.image import _components, join_parts
+
+    yy, xx = np.mgrid[:60, :100]
+    body = np.hypot(yy - 30, xx - 25) < 18  # el cuerpo
+    wing = np.hypot(yy - 30, xx - 80) < 10  # un ala suelta, como las de Iron Moth
+    dust = (yy == 5) & (xx == 95)  # una mota: se descarta
+    joined = join_parts(body | wing | dust)
+    assert len(_components(joined)) == 1
+    assert joined[30, 80] and not joined[5, 95]
+    assert joined.sum() - (body | wing).sum() < 40  # el hilo es fino

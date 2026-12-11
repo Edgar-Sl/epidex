@@ -30,6 +30,13 @@ MAX_SIDE = 256
 HOLE_FRACTION = 0.02
 HOLE_MIN_PX = 40
 MAX_HOLES = 6
+# Piezas sueltas que se unen al cuerpo (ver join_parts): al menos este trozo del total.
+PART_FRACTION = 0.02
+# Con cuántos círculos se mide el parecido al elegir qué agujeros abrir: de cuando
+# ya se intuye (24) al dibujo completo (64).
+SCORE_LEVELS = (24, 40, 64)
+# Abrir un agujero más tiene que mejorar el parecido al menos esto (si no, mancha).
+MIN_GAIN = 0.004
 """Lado máximo de la imagen reducida, en píxeles."""
 
 # Vecinos de Moore en sentido horario (con y hacia abajo), empezando por el oeste.
@@ -118,6 +125,65 @@ def largest_component(mask: np.ndarray) -> np.ndarray:
     return labels == best_label
 
 
+def _components(mask: np.ndarray) -> list[np.ndarray]:
+    """Piezas conexas (8-vecindad) de la máscara, de mayor a menor."""
+    labels = np.zeros(mask.shape, dtype=np.int32)
+    height, width = mask.shape
+    parts = []
+    for y0, x0 in zip(*np.nonzero(mask), strict=True):
+        if labels[y0, x0]:
+            continue
+        labels[y0, x0] = len(parts) + 1
+        queue, pixels = deque([(y0, x0)]), []
+        while queue:
+            y, x = queue.popleft()
+            pixels.append((y, x))
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = y + dy, x + dx
+                    inside = 0 <= ny < height and 0 <= nx < width
+                    if inside and mask[ny, nx] and not labels[ny, nx]:
+                        labels[ny, nx] = len(parts) + 1
+                        queue.append((ny, nx))
+        part = np.zeros(mask.shape, dtype=bool)
+        part[tuple(np.array(pixels).T)] = True
+        parts.append(part)
+    return sorted(parts, key=lambda p: -int(p.sum()))
+
+
+def _edge(mask: np.ndarray) -> np.ndarray:
+    """Píxeles del borde de una figura, ``(N, 2)`` en ``(y, x)``."""
+    inner = ~_shift_any(~mask)
+    return np.argwhere(mask & ~inner)
+
+
+def join_parts(mask: np.ndarray, min_fraction: float = PART_FRACTION) -> np.ndarray:
+    """Une al cuerpo las piezas sueltas grandes con un hilo de 1 px.
+
+    Un solo contorno no puede tener piezas separadas, y quedarse con la mayor dejaba
+    a Iron Moth sin alas o a Weezing sin su gas. Con el hilo, el contorno va, rodea
+    la pieza y vuelve. Las piezas pequeñas (motas, chispas) se descartan.
+    """
+    parts = _components(mask)
+    if not parts:
+        raise ValueError("La imagen no tiene ninguna figura.")
+    body = parts[0].copy()
+    total = mask.sum()
+    for part in parts[1:]:
+        if part.sum() < min_fraction * total:
+            break
+        a, b = _edge(body), _edge(part)
+        # El par de puntos más cercano (con los bordes basta).
+        d = ((a[:, None, :] - b[None, :, :]) ** 2).sum(axis=2)
+        i, j = np.unravel_index(int(np.argmin(d)), d.shape)
+        (y0, x0), (y1, x1) = a[i], b[j]
+        steps = max(1, int(max(abs(y1 - y0), abs(x1 - x0))))
+        for k in range(steps + 1):
+            body[round(y0 + (y1 - y0) * k / steps), round(x0 + (x1 - x0) * k / steps)] = True
+        body |= part
+    return body
+
+
 def fill_holes(mask: np.ndarray) -> np.ndarray:
     """Rellena los agujeros: todo el fondo no conectado con el borde pasa a figura."""
     padded = np.pad(~mask, 1, constant_values=True)
@@ -167,18 +233,21 @@ def _holes(mask: np.ndarray) -> tuple[np.ndarray, list[np.ndarray]]:
     return outside, holes
 
 
-def open_holes(mask: np.ndarray, min_fraction: float = HOLE_FRACTION) -> np.ndarray:
+def open_holes(
+    mask: np.ndarray, min_fraction: float = HOLE_FRACTION, limit: int = MAX_HOLES
+) -> np.ndarray:
     """Abre los agujeros grandes con un corte recto de 1 px hasta el exterior.
 
     Un solo contorno no puede tener agujeros, y rellenarlos convertía a Klefki (un
     llavero) o a Hoopa (sus aros) en manchas. Con el corte, el contorno entra,
     rodea el agujero en sentido contrario y sale: al rellenar, el agujero queda
-    vacío. Se elige el corte más corto (en horizontal o vertical). Los agujeros
-    pequeños se rellenan como antes.
+    vacío. Se elige el corte más corto (en horizontal o vertical). Se abren como
+    mucho ``limit``, de mayor a menor; el resto, y los pequeños, se rellenan.
     """
     out = mask.copy()
     min_area = max(HOLE_MIN_PX, min_fraction * mask.sum())
-    for _ in range(MAX_HOLES):
+    opened = 0
+    while opened < limit:
         outside, holes = _holes(out)
         holes = [h for h in holes if h.sum() >= min_area]
         if not holes:
@@ -206,7 +275,49 @@ def open_holes(mask: np.ndarray, min_fraction: float = HOLE_FRACTION) -> np.ndar
             out |= hole
             continue
         out = cut
+        opened += 1
     return fill_holes(out)
+
+
+def fill_small_holes(mask: np.ndarray, min_fraction: float = HOLE_FRACTION) -> np.ndarray:
+    """La figura con los agujeros pequeños rellenos y los grandes tal cual."""
+    min_area = max(HOLE_MIN_PX, min_fraction * mask.sum())
+    out = mask.copy()
+    for hole in _holes(mask)[1]:
+        if hole.sum() < min_area:
+            out |= hole
+    return out
+
+
+def count_holes(mask: np.ndarray, min_fraction: float = HOLE_FRACTION) -> int:
+    """Cuántos agujeros podría abrir ``open_holes``."""
+    min_area = max(HOLE_MIN_PX, min_fraction * mask.sum())
+    return sum(1 for h in _holes(mask)[1] if h.sum() >= min_area)
+
+
+def _fourier_mask(points: np.ndarray, shape: tuple[int, int], circles: int) -> np.ndarray:
+    """Lo que dibuja el juego con ``circles`` círculos, relleno, en píxeles."""
+    from PIL import Image, ImageDraw
+
+    from pipeline.contour import ensure_clockwise, resample_arclength
+    from pipeline.fourier import dft, reconstruct, to_complex
+
+    z = to_complex(resample_arclength(ensure_clockwise(points), 1024))
+    curve = reconstruct(dft(z), circles, 2048)
+    image = Image.new("1", (shape[1], shape[0]), 0)
+    ImageDraw.Draw(image).polygon(list(zip(curve.real, curve.imag, strict=True)), fill=1)
+    return np.asarray(image, dtype=bool)
+
+
+def likeness(
+    target: np.ndarray, points: np.ndarray, levels: tuple[int, ...] = SCORE_LEVELS
+) -> float:
+    """Parecido (IoU medio) entre la silueta real y lo que dibuja el juego."""
+    scores = []
+    for circles in levels:
+        drawn = _fourier_mask(points, target.shape, circles)
+        scores.append((drawn & target).sum() / max(1, (drawn | target).sum()))
+    return float(np.mean(scores))
 
 
 # --------------------------------------------------------------------------- #
@@ -263,10 +374,24 @@ def trace_boundary(mask: np.ndarray) -> np.ndarray:
 
 def image_contour(path: Path, max_side: int = MAX_SIDE) -> np.ndarray:
     """Contorno ordenado de la figura principal de una imagen, con y hacia arriba."""
-    mask = open_holes(largest_component(close_mask(load_mask(path, max_side))))
-    points = trace_boundary(mask)
-    points[:, 1] = -points[:, 1]
-    return points
+    figure = join_parts(close_mask(load_mask(path, max_side)))
+    # Qué agujeros abrir: se prueba con 0, 1, 2... (de mayor a menor) y se queda el
+    # dibujo que más se parece a la silueta real. Abrirlos todos convertía a algunos
+    # (Glameow, Ambipom) en un amasijo de tiras; no abrir ninguno, a Klefki en mancha.
+    n_holes = min(MAX_HOLES, count_holes(figure))
+    if not n_holes:
+        points = trace_boundary(fill_holes(figure))
+        points[:, 1] = -points[:, 1]
+        return points
+    target = fill_small_holes(figure)  # la silueta real, con sus agujeros grandes
+    best, best_score = None, -1.0
+    for limit in range(n_holes + 1):
+        points = trace_boundary(open_holes(figure, limit=limit))
+        score = likeness(target, points)
+        if best is None or score > best_score + MIN_GAIN:
+            best, best_score = points, score
+    best[:, 1] = -best[:, 1]
+    return best
 
 
 # --------------------------------------------------------------------------- #
