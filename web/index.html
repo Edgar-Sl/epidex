@@ -400,6 +400,6 @@
     </form>
     <div id="stats-body" class="stats"></div>
   </dialog>
-  <script>(() => {const push = () => (window.adsbygoogle = window.adsbygoogle || []).push({});document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {const d = ins.closest('dialog');if (d) return new MutationObserver((m, o) => {if (d.open) {o.disconnect(); requestAnimationFrame(push);}}).observe(d, {attributes: true, attributeFilter: ['open']});if (!ins.getClientRects().length) return ins.parentElement.remove();push();});})();</script>
+  <script>(() => {const push = () => (window.adsbygoogle = window.adsbygoogle || []).push({});document.querySelectorAll('aside > ins.adsbygoogle').forEach((ins) => {const d = ins.closest('dialog');if (d) return new MutationObserver((m, o) => {if (d.open) {o.disconnect(); requestAnimationFrame(push);}}).observe(d, {attributes: true, attributeFilter: ['open']});if (!ins.getClientRects().length) return ins.parentElement.remove();push();});})();</script>
 </body>
 </html>

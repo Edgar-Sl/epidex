@@ -247,7 +247,11 @@ def ad_slots(site: SiteSettings, texts: dict[str, Any]) -> dict[str, str]:
         out["ads_push"] = (
             "<script>(() => {"
             "const push = () => (window.adsbygoogle = window.adsbygoogle || []).push({});"
-            "document.querySelectorAll('ins.adsbygoogle').forEach((ins) => {"
+            # Solo los nuestros (<aside> > <ins>): AdSense mete los suyos sueltos en
+            # <body> (adsbygoogle-noablate, ocultos) y, si su script corría antes que
+            # este (página desde caché), «quitar el padre» borraba el <body> entero:
+            # pantalla amarilla en Chrome para Android.
+            "document.querySelectorAll('aside > ins.adsbygoogle').forEach((ins) => {"
             # En un diálogo (combate): se pide al abrirlo por primera vez.
             "const d = ins.closest('dialog');"
             "if (d) return new MutationObserver((m, o) => {"

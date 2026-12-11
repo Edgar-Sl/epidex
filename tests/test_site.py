@@ -173,6 +173,8 @@ def test_huecos_de_anuncios_solo_con_bloques(tmp_path):
     # Combate: en diálogos, pedidos al abrirlos (cerrados no tienen tamaño).
     assert 'data-ad-slot="222"' in out["ads_battle"] and 'data-ad-slot="222"' in out["ads_hub"]
     assert "closest('dialog')" in out["ads_push"]
+    # Nunca el <ins> suelto que AdSense pone en <body>: quitar su padre borraba la página.
+    assert "querySelectorAll('aside > ins.adsbygoogle')" in out["ads_push"]
     malo = SiteSettings.from_config({"adsense": "pub-1234567890123456", "ad_slot_side": "abc"})
     assert ad_slots(malo, texts)["ads_rails"] == ""
 
