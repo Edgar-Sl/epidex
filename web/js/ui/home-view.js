@@ -5,7 +5,7 @@
 import { DEX_SIZE, GENERATION_RANGES, dexCounts, recentCatches } from "../core/dex.js";
 import { byId, h } from "./dom.js";
 
-// Los tres iniciales de cada región, pixelados en los verdes del LCD (pipeline/art.py
+// Los tres iniciales de cada región, en los verdes del LCD (pipeline/art.py
 // los genera en data/menu/<id>.png): quien no sepa qué es «Johto» los reconoce.
 const STARTERS = {
   gen1: "Bulbasaur · Charmander · Squirtle",

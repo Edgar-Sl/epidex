@@ -100,6 +100,23 @@ def test_iniciales_del_menu_en_los_verdes_del_lcd(tmp_path):
     paths = export_menu_sprites(raw, tmp_path / "menu")
     assert [p.stem for p in paths] == list(STARTERS)
     strip = Image.open(paths[0]).convert("RGBA")
-    assert strip.height <= 32
+    assert strip.height <= 64
     colors = {c[:3] for _, c in strip.getcolors(10_000) if c[3]}
     assert colors <= set(LCD) and (LCD[2] in colors)  # solo verdes, y con contorno
+
+
+def test_agujeros_grandes_se_abren_y_los_pequenos_se_rellenan():
+    from pipeline.sources.image import fill_holes, open_holes, trace_boundary
+
+    yy, xx = np.mgrid[:80, :80]
+    r = np.hypot(yy - 40, xx - 40)
+    ring = (r < 35) & (r >= 15)  # un aro, como el llavero de Klefki
+    ring[5:8, 38:41] = False  # y un agujerito que no importa
+    ring[4:9, 37:42] &= ~((yy[4:9, 37:42] - 6) ** 2 + (xx[4:9, 37:42] - 39) ** 2 <= 2)
+    out = open_holes(ring)
+    assert not out[40, 40]  # el centro del aro sigue vacío...
+    assert fill_holes(out).sum() == out.sum()  # ...pero ya no es un agujero: un solo contorno
+    assert out.sum() >= ring.sum() - 40  # el corte es fino
+    points = trace_boundary(out)
+    # El contorno pasa por dentro del aro (rodea el agujero).
+    assert (np.hypot(points[:, 1] - 40, points[:, 0] - 40) < 16).any()

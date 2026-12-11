@@ -1299,7 +1299,7 @@ kbd {
   line-height: 1.2;
 }
 
-/* Con los iniciales de la región (ui/home-view.js), pixelados como en una Game Boy:
+/* Con los iniciales de la región (ui/home-view.js), en los verdes del LCD:
    el texto a la izquierda y ellos a la derecha, sin agrandar la ventanita. */
 .mode-kicker--starters {
   display: flex;
@@ -1323,7 +1323,6 @@ kbd {
   margin: -3px -2px -3px 0;
   object-fit: contain;
   object-position: right center;
-  image-rendering: pixelated;
 }
 
 .mode-name {

@@ -18,10 +18,9 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from pipeline.answers import answers_to_dict, build_answers
 from pipeline.cli import build_parser, setup_logging
@@ -145,12 +144,14 @@ def build_collection(
     write_json(out_dir / "answers.json", answers_to_dict(collection.id, answers))
 
     sched = settings.schedule
-    # Los días ya jugados (hasta hoy) se conservan del calendario anterior.
+    # Se conserva el calendario anterior entero, no solo hasta hoy: el servidor tiene
+    # una copia (Supabase, daily_answers) y, si regenerar barajaba los días futuros,
+    # rechazaba las partidas con cuenta (pasó el 2026-12-11). Para barajar de nuevo,
+    # borra schedule.json y sube el calendario (python -m pipeline.supabase calendar).
     schedule_path = out_dir / "schedule.json"
     previous = (
         json.loads(schedule_path.read_text(encoding="utf-8")) if schedule_path.exists() else None
     )
-    today = datetime.now(ZoneInfo(sched.timezone)).date()
     # Los excluidos no entran en los días nuevos (los ya jugados se conservan igual).
     excluded = set(sched.exclude)
     pool = [p.id for p in puzzles if p.answer not in excluded]
@@ -162,7 +163,7 @@ def build_collection(
         sched.seed,
         sched.timezone,
         min_gap=sched.min_gap,
-        frozen=frozen_days(previous, sched.start_date, today, ids),
+        frozen=frozen_days(previous, sched.start_date, date.max, ids),
     )
     write_json(out_dir / "schedule.json", schedule)
 

@@ -25,6 +25,11 @@ import numpy as np
 from pipeline.sources.base import Shape
 
 MAX_SIDE = 256
+# Agujeros que se conservan (ver open_holes): al menos este trozo del área de la
+# figura y estos píxeles. Los más pequeños se rellenan.
+HOLE_FRACTION = 0.02
+HOLE_MIN_PX = 40
+MAX_HOLES = 6
 """Lado máximo de la imagen reducida, en píxeles."""
 
 # Vecinos de Moore en sentido horario (con y hacia abajo), empezando por el oeste.
@@ -129,6 +134,81 @@ def fill_holes(mask: np.ndarray) -> np.ndarray:
     return ~outside[1:-1, 1:-1]
 
 
+def _holes(mask: np.ndarray) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Fondo conectado con el exterior y cada agujero (máscaras) de una figura."""
+    background = ~mask
+    height, width = mask.shape
+    labels = np.zeros(mask.shape, dtype=np.int32)
+    outside = np.zeros(mask.shape, dtype=bool)
+    holes = []
+    current = 0
+    for y0, x0 in zip(*np.nonzero(background), strict=True):
+        if labels[y0, x0]:
+            continue
+        current += 1
+        labels[y0, x0] = current
+        queue, pixels, edge = deque([(y0, x0)]), [], False
+        while queue:
+            y, x = queue.popleft()
+            pixels.append((y, x))
+            edge |= y in (0, height - 1) or x in (0, width - 1)
+            for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                inside = 0 <= ny < height and 0 <= nx < width
+                if inside and background[ny, nx] and not labels[ny, nx]:
+                    labels[ny, nx] = current
+                    queue.append((ny, nx))
+        ys, xs = np.array(pixels).T
+        if edge:
+            outside[ys, xs] = True
+        else:
+            hole = np.zeros(mask.shape, dtype=bool)
+            hole[ys, xs] = True
+            holes.append(hole)
+    return outside, holes
+
+
+def open_holes(mask: np.ndarray, min_fraction: float = HOLE_FRACTION) -> np.ndarray:
+    """Abre los agujeros grandes con un corte recto de 1 px hasta el exterior.
+
+    Un solo contorno no puede tener agujeros, y rellenarlos convertía a Klefki (un
+    llavero) o a Hoopa (sus aros) en manchas. Con el corte, el contorno entra,
+    rodea el agujero en sentido contrario y sale: al rellenar, el agujero queda
+    vacío. Se elige el corte más corto (en horizontal o vertical). Los agujeros
+    pequeños se rellenan como antes.
+    """
+    out = mask.copy()
+    min_area = max(HOLE_MIN_PX, min_fraction * mask.sum())
+    for _ in range(MAX_HOLES):
+        outside, holes = _holes(out)
+        holes = [h for h in holes if h.sum() >= min_area]
+        if not holes:
+            break
+        hole = max(holes, key=np.sum)
+        best = None
+        for y, x in zip(*np.nonzero(hole), strict=True):
+            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                path = []
+                ny, nx = y + dy, x + dx
+                while 0 <= ny < out.shape[0] and 0 <= nx < out.shape[1] and not outside[ny, nx]:
+                    if out[ny, nx]:
+                        path.append((ny, nx))
+                    ny, nx = ny + dy, nx + dx
+                if not (0 <= ny < out.shape[0] and 0 <= nx < out.shape[1]):
+                    continue  # llegó al borde de la imagen sin tocar el fondo exterior
+                if best is None or len(path) < len(best):
+                    best = path
+        if not best:
+            break
+        cut = out.copy()
+        cut[tuple(np.array(best).T)] = False
+        # Si el corte parte la figura en dos, no vale: ese agujero se rellena.
+        if largest_component(cut).sum() < 0.98 * cut.sum():
+            out |= hole
+            continue
+        out = cut
+    return fill_holes(out)
+
+
 # --------------------------------------------------------------------------- #
 # Contorno
 # --------------------------------------------------------------------------- #
@@ -136,6 +216,9 @@ def fill_holes(mask: np.ndarray) -> np.ndarray:
 
 def trace_boundary(mask: np.ndarray) -> np.ndarray:
     """Borde exterior de una figura conexa sin agujeros, en orden (vecinos de Moore).
+
+    Los agujeros abiertos con ``open_holes`` cuentan como exterior: el borde entra
+    por el corte y los rodea.
 
     Returns:
         Array ``(N, 2)`` de coordenadas ``(x, y)`` de píxel, con y hacia abajo.
@@ -180,7 +263,7 @@ def trace_boundary(mask: np.ndarray) -> np.ndarray:
 
 def image_contour(path: Path, max_side: int = MAX_SIDE) -> np.ndarray:
     """Contorno ordenado de la figura principal de una imagen, con y hacia arriba."""
-    mask = fill_holes(largest_component(close_mask(load_mask(path, max_side))))
+    mask = open_holes(largest_component(close_mask(load_mask(path, max_side))))
     points = trace_boundary(mask)
     points[:, 1] = -points[:, 1]
     return points

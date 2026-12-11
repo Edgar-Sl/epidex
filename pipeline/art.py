@@ -38,8 +38,8 @@ STARTERS = {
 }
 # Los verdes de la ventanita LCD (css/tokens.css: --lcd-1, --lcd-2, --lcd-3).
 LCD = ((0x9B, 0xBC, 0x0F), (0x30, 0x62, 0x30), (0x0F, 0x38, 0x0F))
-SPRITE = 32  # px de lado de cada miniatura (se ve a 1 px de CSS por píxel)
-GAP = 3
+SPRITE = 64  # px de lado: se ven a ~26 px de CSS (nítidos en pantallas de móvil, ×2,5)
+GAP = 6
 
 
 def lcd_sprite(image: Path, size: int = SPRITE):
@@ -49,14 +49,14 @@ def lcd_sprite(image: Path, size: int = SPRITE):
     with Image.open(image) as im:
         im = im.convert("RGBA")
         im = im.crop(im.getchannel("A").point(lambda a: 255 if a > 16 else 0).getbbox())
-        im.thumbnail((size - 2, size - 2), Image.Resampling.LANCZOS)
-    im = ImageOps.expand(im, 1)  # 1 px de aire: que el contorno no se corte en el borde
+        im.thumbnail((size - 4, size - 4), Image.Resampling.LANCZOS)
+    im = ImageOps.expand(im, 2)  # aire: que el contorno no se corte en el borde
     alpha = im.getchannel("A").point(lambda a: 255 if a >= 110 else 0)
     # El borde de la figura, en la tinta más oscura: sin él, se pierde en el fondo.
-    edge = alpha.filter(ImageFilter.MinFilter(3))
+    edge = alpha.filter(ImageFilter.MinFilter(5))  # 2 px
     # Tres tonos según la luz, y sin píxeles sueltos (salían manchas).
     lum = im.convert("L").point(lambda v: 0 if v < 60 else 128 if v < 125 else 255)
-    lum = lum.filter(ImageFilter.ModeFilter(3))
+    lum = lum.filter(ImageFilter.ModeFilter(5))
     out = Image.new("RGBA", im.size, (0, 0, 0, 0))
     px, a, e, tones = out.load(), alpha.load(), edge.load(), lum.load()
     for y in range(im.height):
