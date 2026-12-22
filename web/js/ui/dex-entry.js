@@ -4,8 +4,8 @@
  *   capturado -> dibujo grande, tipos, hexágono de estadísticas, tamaño, habilidad...
  *   visto     -> silueta, nombre y el hexágono vacío; los datos salen al capturarlo
  *
- * Es una Pokédex pequeña: pantalla clara con el dibujo y pantalla oscura con los
- * datos; en escritorio, una al lado de la otra.
+ * Es una hoja de datos antigua: papel claro, el dibujo en su recuadro y los datos
+ * a tinta; en escritorio, uno al lado de los otros.
  */
 
 import { typeName } from "../core/battle-data.js";

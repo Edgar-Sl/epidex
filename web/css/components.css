@@ -1873,13 +1873,11 @@ button.dex-slot--caught {
   font-size: 0.95rem;
 }
 
-/* Ficha de un Pokémon: una Pokédex pequeña que crece desde la casilla pulsada.
-   Pantalla clara (dibujo) y pantalla oscura (datos), como las del aparato. */
+/* Ficha de un Pokémon: una hoja de datos antigua que crece desde la casilla pulsada.
+   Papel claro, el dibujo en su recuadro y los datos a tinta, con líneas finas. */
 .card--entry {
   width: min(100% - 24px, 400px);
-  padding: 14px 16px 18px;
-  border-radius: 22px 22px 22px 44px;
-  background: linear-gradient(var(--body-light), var(--body) 90px, var(--body) 60%, var(--body-dark));
+  padding: 16px 18px 18px;
 }
 
 .card--entry[open] {
@@ -1895,20 +1893,8 @@ button.dex-slot--caught {
   margin-bottom: 12px;
 }
 
-.card--entry .lens {
-  flex: none;
-  width: 38px;
-  height: 38px;
-}
-
-.card--entry .lens-glass {
-  width: 24px;
-  height: 24px;
-}
-
 .card--entry h2 {
   min-width: 0;
-  color: #fff;
   font-size: 1.4rem;
   line-height: 1.1;
   overflow-wrap: anywhere;
@@ -1916,7 +1902,7 @@ button.dex-slot--caught {
 
 .entry-num {
   margin-right: auto;
-  color: #fff;
+  color: var(--muted);
   font-family: var(--font-lcd);
   font-size: 1.05rem;
 }
@@ -1930,16 +1916,12 @@ button.dex-slot--caught {
   gap: 12px;
 }
 
-.entry-screen,
-.entry-log {
+.entry-screen {
   min-width: 0;
-  border: 4px solid var(--outline);
+  border: 3px solid var(--outline);
   border-radius: 12px;
   background-size: 4px 4px;
   font-family: var(--font-lcd);
-}
-
-.entry-screen {
   display: grid;
   align-content: center;
   justify-items: center;
@@ -1949,7 +1931,6 @@ button.dex-slot--caught {
   background-image:
     linear-gradient(rgba(15, 56, 15, 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(15, 56, 15, 0.06) 1px, transparent 1px);
-  box-shadow: inset 0 0 0 3px rgba(155, 188, 15, 0.5), inset 0 6px 14px rgba(15, 56, 15, 0.25);
   color: var(--lcd-3);
 }
 
@@ -1989,13 +1970,7 @@ button.dex-slot--caught {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 14px;
-  background-color: var(--lcd-3);
-  background-image:
-    linear-gradient(rgba(227, 242, 176, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(227, 242, 176, 0.04) 1px, transparent 1px);
-  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.4);
-  color: var(--lcd-0);
+  min-width: 0;
 }
 
 .entry-data {
@@ -2013,11 +1988,9 @@ button.dex-slot--caught {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  color: var(--lcd-1);
-}
-
-.entry-total {
-  color: var(--lcd-0);
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--outline);
+  font-weight: 900;
 }
 
 .hex {
@@ -2031,35 +2004,37 @@ button.dex-slot--caught {
 }
 
 .hex text {
-  fill: var(--lcd-1);
-  font-size: 16px;
+  fill: var(--muted);
+  font-size: 13.5px;
+  font-weight: 800;
 }
 
 .hex .hex-value {
-  fill: var(--lcd-0);
-  font-size: 20px;
+  fill: var(--ink);
+  font-size: 17px;
+  font-weight: 900;
 }
 
 .hex-grid {
   fill: none;
-  stroke: var(--lcd-2);
+  stroke: rgba(102, 84, 64, 0.3);
 }
 
 .hex-grid polygon:first-child {
-  fill: rgba(155, 188, 15, 0.08);
-  stroke: var(--lcd-1);
-  stroke-width: 1.5;
+  fill: #fffdf6;
+  stroke: var(--outline);
+  stroke-width: 2;
 }
 
 .hex-shape {
-  fill: var(--lcd-0);
+  fill: var(--lcd-2);
   transform-origin: 160px 118px;
   animation: hex-in 0.45s 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
 }
 
 .hex-shape polygon {
-  fill: rgba(155, 188, 15, 0.55);
-  stroke: var(--lcd-0);
+  fill: rgba(155, 188, 15, 0.6);
+  stroke: var(--lcd-2);
   stroke-width: 2;
   stroke-linejoin: round;
 }
@@ -2069,37 +2044,39 @@ button.dex-slot--caught {
 }
 
 .entry-facts {
-  display: grid;
-  gap: 5px;
   margin: 0;
-  padding-top: 10px;
-  border-top: 1px dashed var(--lcd-2);
 }
 
 .entry-facts > div {
   display: flex;
   justify-content: space-between;
   gap: 16px;
+  padding: 4px 0;
+  border-top: 1px solid rgba(102, 84, 64, 0.35);
 }
 
 .entry-facts dt {
-  color: var(--lcd-1);
+  color: var(--muted);
+  font-weight: 700;
 }
 
 .entry-facts dd {
   margin: 0;
+  font-weight: 900;
   text-align: right;
 }
 
 .entry-note {
+  font-weight: 700;
   text-align: center;
   text-wrap: balance;
 }
 
 .entry-date {
   margin-top: auto;
-  color: var(--lcd-1);
-  font-size: 0.88rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
   text-align: center;
 }
 
