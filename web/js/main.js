@@ -22,6 +22,7 @@ import {
   pickCollection,
   shareUrl,
   today,
+  loadDexEntry,
 } from "./app/data.js";
 import { LANG, LOCALE, setupLanguage, t } from "./app/i18n.js";
 import {
@@ -41,6 +42,7 @@ import { avatarEl, createAccountView } from "./ui/account-view.js";
 import { createFriendsView } from "./ui/friends-view.js";
 import { FRIEND_PARAM } from "./app/friends-api.js";
 import { parseFriendCode } from "./core/friends.js";
+import { openDexEntry } from "./ui/dex-entry.js";
 import { renderDex, renderDexKeys } from "./ui/dex-view.js";
 import { byId } from "./ui/dom.js";
 import { fitToViewport } from "./ui/fit.js";
@@ -89,6 +91,19 @@ function openDex() {
     dataDir: SITE.dataDir,
     locale: LOCALE,
     t,
+    onOpen: (slot, from) =>
+      openDexEntry({
+        dialog: /** @type {HTMLDialogElement} */ (byId("dex-entry")),
+        title: byId("dex-entry-title"),
+        body: byId("dex-entry-body"),
+        slot,
+        from,
+        load: loadDexEntry,
+        dataDir: SITE.dataDir,
+        lang: LANG,
+        locale: LOCALE,
+        t,
+      }),
   });
   /** @type {HTMLDialogElement} */ (byId("dex-dialog")).showModal();
 }

@@ -160,7 +160,7 @@ crece cuanto más se espera). Los retos entre amigos son amistosos: no dan punto
 | Contra la máquina, anfitrión e invitado online | [`web/js/app/battle-session.js`](web/js/app/battle-session.js) |
 | Servidor: retos, emparejar, resultados, ranking | [`web/js/app/battle-api.js`](web/js/app/battle-api.js), [`supabase/schema.sql`](supabase/schema.sql) |
 | Pantalla de combate y centro de combate | [`web/js/ui/battle-view.js`](web/js/ui/battle-view.js), [`web/js/ui/battle-hub.js`](web/js/ui/battle-hub.js), [`web/css/battle.css`](web/css/battle.css) |
-| Tipos y estadísticas de los 1025 | `web/data/battle.json` (`python -m pipeline.battle_data`) |
+| Tipos, estadísticas y tamaño de los 1025 (Duelo y ficha de la Pokédex) | `web/data/battle.json` (`python -m pipeline.battle_data`) |
 
 Se carga solo al abrir «Combate» (o al entrar con cuenta, para avisar de los retos), así que no
 frena el juego diario.

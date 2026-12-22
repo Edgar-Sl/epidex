@@ -1786,6 +1786,41 @@ dialog {
   text-align: center;
 }
 
+.dex-cell {
+  display: grid;
+  min-width: 0;
+}
+
+button.dex-slot {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease-out;
+}
+
+button.dex-slot:active {
+  transform: scale(0.95);
+}
+
+button.dex-slot:focus-visible {
+  outline: 3px solid var(--blue-deep);
+  outline-offset: 1px;
+}
+
+button.dex-slot--caught {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+@media (hover: hover) {
+  button.dex-slot:hover {
+    background: #fff;
+  }
+}
+
 .dex-slot--caught {
   background: rgba(255, 255, 255, 0.55);
   box-shadow: inset 0 0 0 2px var(--lcd-2);
@@ -1836,6 +1871,172 @@ dialog {
   order: -1;
   padding: 6px 4px 10px;
   font-size: 0.95rem;
+}
+
+/* Ficha de un Pokémon: crece desde la casilla pulsada. */
+.card--entry {
+  width: min(100% - 24px, 420px);
+}
+
+.card--entry[open] {
+  animation: entry-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes entry-in {
+  from { transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(0.2); }
+}
+
+.entry {
+  display: grid;
+  gap: 12px;
+}
+
+.entry-screen {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 12px;
+  border: 3px solid var(--outline);
+  border-radius: 12px;
+  background-color: var(--lcd-0);
+  background-image:
+    linear-gradient(rgba(15, 56, 15, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 56, 15, 0.06) 1px, transparent 1px);
+  background-size: 4px 4px;
+  color: var(--lcd-3);
+  font-family: var(--font-lcd);
+}
+
+.entry-num {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+}
+
+.entry-art {
+  width: min(210px, 24dvh);
+  height: min(210px, 24dvh);
+  object-fit: contain;
+}
+
+.entry--seen .entry-art {
+  filter: brightness(0) opacity(0.75);
+}
+
+.entry-genus {
+  min-height: 1.4em;
+}
+
+.entry-types {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.entry--seen .entry-types,
+.entry--seen .entry-genus {
+  display: none;
+}
+
+.entry-types .type-pill {
+  padding: 1px 14px;
+  font-size: 0.9rem;
+}
+
+.entry-data {
+  display: grid;
+  gap: 14px;
+}
+
+/* Mientras cargan los datos ya ocupa lo suyo: la ficha no da un salto. */
+.entry--caught .entry-data {
+  min-height: 286px;
+  align-content: start;
+}
+
+.entry-stats,
+.entry-facts,
+.entry-stats dd,
+.entry-facts dd {
+  margin: 0;
+}
+
+.entry-stats {
+  display: grid;
+  gap: 5px;
+}
+
+.entry-stat,
+.entry-stat dd {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+}
+
+.entry-stat {
+  grid-template-columns: 5.4em 1fr;
+  font-weight: 800;
+}
+
+.entry-stat dd {
+  grid-template-columns: 2.2em 1fr;
+}
+
+.entry-stat .digits {
+  text-align: right;
+}
+
+.entry-bar {
+  height: 12px;
+  overflow: hidden;
+  border: 2px solid var(--outline);
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+
+.entry-bar::before {
+  content: "";
+  display: block;
+  width: var(--value);
+  height: 100%;
+  background: var(--hp-mid);
+}
+
+.entry-bar--high::before { background: var(--hp-high); }
+.entry-bar--low::before { background: var(--hp-low); }
+
+.entry-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.entry-facts > div {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.entry-facts dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.entry-facts dd {
+  font-weight: 900;
+}
+
+.entry-note,
+.entry-date {
+  text-align: center;
+  font-weight: 700;
+}
+
+.entry-date {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 /* Móvil estrecho: cabeceras más compactas para que quepan los cuatro botones. */

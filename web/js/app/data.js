@@ -101,3 +101,23 @@ export async function loadToday(collection) {
   const puzzle = await getJSON(`${collection.id}/puzzles/${entry.puzzle}.json`);
   return { answers: answers.answers, entry, puzzle, timezone: schedule.timezone };
 }
+
+let battlePromise = null;
+
+/**
+ * Datos de la ficha de un Pokémon: tipos, estadísticas base, tamaño y pistas
+ * (categoría, fase y habilidad). Se piden al abrir la primera ficha.
+ * @param {string} id "025"
+ * @returns {Promise<{types: string[], stats: number[], art: string, size?: number[], hints: Record<string, any>}>}
+ */
+export async function loadDexEntry(id) {
+  battlePromise ??= getJSON("battle.json");
+  battlePromise.catch(() => {
+    battlePromise = null; // que se pueda reintentar
+  });
+  const row = (await battlePromise).pokemon[id];
+  if (!row) throw new Error(`battle.json: ${id}`);
+  const [types, stats, art, size] = row;
+  const { hints } = await getJSON(`all/puzzles/${art}.json`);
+  return { types, stats, art, size, hints: hints ?? {} };
+}

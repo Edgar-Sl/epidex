@@ -319,6 +319,15 @@
     </details>
   </dialog>
 
+  <!-- Ficha de un Pokémon (ui/dex-entry.js): se abre encima de la Pokédex. -->
+  <dialog id="dex-entry" class="card card--wide card--entry" aria-labelledby="dex-entry-title">
+    <form method="dialog" class="card-header">
+      <h2 id="dex-entry-title"></h2>
+      <button class="round-btn round-btn--plain" aria-label="{{t.close}}"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </form>
+    <div id="dex-entry-body" class="entry"></div>
+  </dialog>
+
   <dialog id="account-dialog" class="card card--account" aria-labelledby="account-title">
     <div id="account-body" class="account"></div>
   </dialog>

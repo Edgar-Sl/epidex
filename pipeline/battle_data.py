@@ -1,12 +1,14 @@
-"""Datos de combate: tipos y estadísticas base de cada Pokémon.
+"""Datos de combate y de la ficha de la Pokédex: tipos, estadísticas base y tamaño.
 
 A partir de las tablas CSV de PokeAPI (licencia BSD-3) y del arte que ya
 genera ``build`` (``web/data/all/puzzles``), escribe ``web/data/battle.json``::
 
-    {"version": 1, "pokemon": {"025": [["electric"], [35, 55, 40, 50, 50, 90], "da5bfb3112"], ...}}
+    {"version": 1, "pokemon": {
+        "025": [["electric"], [35, 55, 40, 50, 50, 90], "da5bfb3112", [0.4, 6]], ...}}
 
 Cada Pokémon: sus tipos (claves en inglés), sus estadísticas base (PS, Ataque,
-Defensa, At. Esp., Def. Esp., Velocidad) y el id de su arte en ``all/art/``.
+Defensa, At. Esp., Def. Esp., Velocidad), el id de su arte en ``all/art/`` y su
+altura (m) y peso (kg), que salen de ``data/pokemon_hints.json``.
 Los movimientos y la tabla de tipos van en ``web/js/core/battle-data.js``.
 
 Se sube al repo, así que solo hace falta volver a ejecutarlo si cambian los
@@ -24,6 +26,7 @@ from pipeline.pokemon_collections import LAST_ID, read_csv
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "data" / "battle.json"
+HINTS = ROOT / "data" / "pokemon_hints.json"
 PUZZLES = ROOT / "web" / "data" / "all" / "puzzles"
 
 # PokeAPI: stat_id 1..6 = hp, attack, defense, special-attack, special-defense, speed.
@@ -39,14 +42,21 @@ def art_ids(puzzles_dir: Path = PUZZLES) -> dict[str, str]:
     return out
 
 
+def sizes(hints_path: Path = HINTS) -> dict[str, list[float]]:
+    """Id del Pokémon -> [altura en metros, peso en kilos]."""
+    hints = json.loads(hints_path.read_text(encoding="utf-8"))["pokemon"]
+    return {pid: [h["size"]["m"], h["size"]["kg"]] for pid, h in hints.items() if h.get("size")}
+
+
 def build(
     pokemon_types: list[dict[str, str]],
     types: list[dict[str, str]],
     pokemon_stats: list[dict[str, str]],
     arts: dict[str, str],
+    size: dict[str, list[float]],
     last_id: int = LAST_ID,
 ) -> dict[str, list]:
-    """``{"025": [[tipos], [6 estadísticas], arte]}`` de la forma por defecto de cada especie."""
+    """``{"025": [[tipos], [6 estadísticas], arte, [m, kg]]}``, de la forma por defecto."""
     type_key = {r["id"]: r["identifier"] for r in types}
     own_types: dict[int, list[tuple[int, str]]] = {}
     for r in pokemon_types:
@@ -67,6 +77,7 @@ def build(
             [t for _, t in sorted(own_types[pid])],
             [stats[pid][s] for s in STAT_IDS],
             arts[key],
+            size.get(key),
         ]
     return out
 
@@ -78,13 +89,14 @@ def main() -> None:
         read_csv("types.csv"),
         read_csv("pokemon_stats.csv"),
         art_ids(),
+        sizes(),
     )
     lines = ",\n".join(
         f"{json.dumps(k)}:{json.dumps(v, separators=(',', ':'))}" for k, v in data.items()
     )
     OUT.write_text(
-        '{"version":1,"_comment":"Tipos y estadísticas base (PokeAPI, BSD-3) y arte de cada '
-        'Pokémon. Lo genera pipeline/battle_data.py.",\n"pokemon":{\n' + lines + "\n}}\n",
+        '{"version":1,"_comment":"Tipos, estadísticas base y tamaño (PokeAPI, BSD-3) y arte '
+        'de cada Pokémon. Lo genera pipeline/battle_data.py.",\n"pokemon":{\n' + lines + "\n}}\n",
         encoding="utf-8",
     )
     print(f"Guardado {OUT} ({len(data)} Pokémon)")

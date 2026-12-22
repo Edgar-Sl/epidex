@@ -4,6 +4,8 @@
  *   capturado -> su ilustración y su nombre
  *   visto     -> la silueta en negro y su nombre
  *   sin ver   -> solo el número
+ *
+ * Lo capturado y lo visto se pulsan para abrir su ficha (ui/dex-entry.js).
  */
 
 import { GENERATION_RANGES, dexCounts, dexSlots } from "../core/dex.js";
@@ -20,8 +22,9 @@ const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
  * @param {string} options.dataDir
  * @param {string} options.locale
  * @param {(key: string, values?: object) => string} options.t
+ * @param {(slot: object, from: HTMLElement) => void} options.onOpen Al pulsar una casilla.
  */
-export function renderDex({ tabs, grid, dex, generation, dataDir, locale, t }) {
+export function renderDex({ tabs, grid, dex, generation, dataDir, locale, t, onOpen }) {
   const date = (iso) =>
     new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(
       new Date(`${iso}T12:00:00`),
@@ -45,7 +48,8 @@ export function renderDex({ tabs, grid, dex, generation, dataDir, locale, t }) {
 
     const slots = dexSlots(dex, gen);
     grid.replaceChildren(
-      ...slots.map(({ number, entry }) => {
+      ...slots.map((slot) => {
+        const { number, entry } = slot;
         const num = `#${String(number).padStart(4, "0")}`;
         if (!entry) {
           return h(
@@ -55,9 +59,11 @@ export function renderDex({ tabs, grid, dex, generation, dataDir, locale, t }) {
           );
         }
         const caught = entry.status === "caught";
-        return h(
-          "li",
+        const button = h(
+          "button",
           {
+            type: "button",
+            "aria-haspopup": "dialog",
             class: `dex-slot dex-slot--${entry.status}`,
             title: t(caught ? "dexCaughtTitle" : "dexSeenTitle", { date: date(entry.date) }),
           },
@@ -67,6 +73,8 @@ export function renderDex({ tabs, grid, dex, generation, dataDir, locale, t }) {
             : h("span", { class: "dex-art" }),
           h("span", { class: "dex-name", text: entry.name }),
         );
+        button.addEventListener("click", () => onOpen(slot, button));
+        return h("li", { class: "dex-cell" }, button);
       }),
     );
     if (!slots.some((s) => s.entry)) {

@@ -2,9 +2,10 @@
  * Datos de los Pokémon del Duelo (puros, sin DOM).
  *
  * data/battle.json (pipeline/battle_data.py) trae, por id, sus tipos, sus
- * estadísticas base y su dibujo en all/:
- *   "025": [["electric"], [35, 55, 40, 50, 50, 90], "da5bfb3112"]
- * El Duelo usa el dibujo (y el tipo, para las opciones parecidas y los colores).
+ * estadísticas base, su dibujo en all/ y su altura (m) y peso (kg):
+ *   "025": [["electric"], [35, 55, 40, 50, 50, 90], "da5bfb3112", [0.4, 6]]
+ * El Duelo usa el dibujo (y el tipo, para las opciones parecidas y los colores);
+ * la ficha de la Pokédex (ui/dex-entry.js), todo.
  */
 
 /** Nombres de los tipos. */
