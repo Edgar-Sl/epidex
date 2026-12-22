@@ -95,6 +95,7 @@ function openDex() {
       openDexEntry({
         dialog: /** @type {HTMLDialogElement} */ (byId("dex-entry")),
         title: byId("dex-entry-title"),
+        num: byId("dex-entry-num"),
         body: byId("dex-entry-body"),
         slot,
         from,

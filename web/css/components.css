@@ -1873,9 +1873,13 @@ button.dex-slot--caught {
   font-size: 0.95rem;
 }
 
-/* Ficha de un Pokémon: crece desde la casilla pulsada. */
+/* Ficha de un Pokémon: una Pokédex pequeña que crece desde la casilla pulsada.
+   Pantalla clara (dibujo) y pantalla oscura (datos), como las del aparato. */
 .card--entry {
-  width: min(100% - 24px, 420px);
+  width: min(100% - 24px, 400px);
+  padding: 14px 16px 18px;
+  border-radius: 22px 22px 22px 44px;
+  background: linear-gradient(var(--body-light), var(--body) 90px, var(--body) 60%, var(--body-dark));
 }
 
 .card--entry[open] {
@@ -1886,36 +1890,72 @@ button.dex-slot--caught {
   from { transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(0.2); }
 }
 
+.card--entry .card-header {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.card--entry .lens {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+
+.card--entry .lens-glass {
+  width: 24px;
+  height: 24px;
+}
+
+.card--entry h2 {
+  min-width: 0;
+  color: #fff;
+  font-size: 1.4rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.entry-num {
+  margin-right: auto;
+  color: #fff;
+  font-family: var(--font-lcd);
+  font-size: 1.05rem;
+}
+
+.card--entry .round-btn {
+  flex: none;
+}
+
 .entry {
   display: grid;
   gap: 12px;
 }
 
-.entry-screen {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  padding: 12px;
-  border: 3px solid var(--outline);
+.entry-screen,
+.entry-log {
+  min-width: 0;
+  border: 4px solid var(--outline);
   border-radius: 12px;
+  background-size: 4px 4px;
+  font-family: var(--font-lcd);
+}
+
+.entry-screen {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px;
   background-color: var(--lcd-0);
   background-image:
     linear-gradient(rgba(15, 56, 15, 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(15, 56, 15, 0.06) 1px, transparent 1px);
-  background-size: 4px 4px;
+  box-shadow: inset 0 0 0 3px rgba(155, 188, 15, 0.5), inset 0 6px 14px rgba(15, 56, 15, 0.25);
   color: var(--lcd-3);
-  font-family: var(--font-lcd);
-}
-
-.entry-num {
-  position: absolute;
-  top: 8px;
-  left: 12px;
 }
 
 .entry-art {
-  width: min(210px, 24dvh);
-  height: min(210px, 24dvh);
+  width: min(200px, 23dvh);
+  height: min(200px, 23dvh);
   object-fit: contain;
 }
 
@@ -1931,7 +1971,7 @@ button.dex-slot--caught {
   display: flex;
   justify-content: center;
   gap: 8px;
-  min-height: 28px;
+  min-height: 27px;
 }
 
 .entry--seen .entry-types,
@@ -1941,102 +1981,148 @@ button.dex-slot--caught {
 
 .entry-types .type-pill {
   padding: 1px 14px;
-  font-size: 0.9rem;
+  font-family: var(--font);
+  font-size: 0.85rem;
+}
+
+.entry-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background-color: var(--lcd-3);
+  background-image:
+    linear-gradient(rgba(227, 242, 176, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(227, 242, 176, 0.04) 1px, transparent 1px);
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.4);
+  color: var(--lcd-0);
 }
 
 .entry-data {
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 
 /* Mientras cargan los datos ya ocupa lo suyo: la ficha no da un salto. */
 .entry--caught .entry-data {
-  min-height: 286px;
+  min-height: 340px;
   align-content: start;
 }
 
-.entry-stats,
-.entry-facts,
-.entry-stats dd,
-.entry-facts dd {
-  margin: 0;
+.entry-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--lcd-1);
 }
 
-.entry-stats {
-  display: grid;
-  gap: 5px;
+.entry-total {
+  color: var(--lcd-0);
 }
 
-.entry-stat,
-.entry-stat dd {
-  display: grid;
-  align-items: center;
-  gap: 8px;
-}
-
-.entry-stat {
-  grid-template-columns: 5.4em 1fr;
-  font-weight: 800;
-}
-
-.entry-stat dd {
-  grid-template-columns: 2.2em 1fr;
-}
-
-.entry-stat .digits {
-  text-align: right;
-}
-
-.entry-bar {
-  height: 12px;
-  overflow: hidden;
-  border: 2px solid var(--outline);
-  border-radius: 999px;
-  background: var(--panel-2);
-}
-
-.entry-bar::before {
-  content: "";
+.hex {
   display: block;
-  width: var(--value);
-  height: 100%;
-  background: var(--hp-mid);
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  margin: 0 auto;
+  stroke: none; /* los svg de la web son iconos de trazo: este no */
+  stroke-width: 1;
 }
 
-.entry-bar--high::before { background: var(--hp-high); }
-.entry-bar--low::before { background: var(--hp-low); }
+.hex text {
+  fill: var(--lcd-1);
+  font-size: 16px;
+}
+
+.hex .hex-value {
+  fill: var(--lcd-0);
+  font-size: 20px;
+}
+
+.hex-grid {
+  fill: none;
+  stroke: var(--lcd-2);
+}
+
+.hex-grid polygon:first-child {
+  fill: rgba(155, 188, 15, 0.08);
+  stroke: var(--lcd-1);
+  stroke-width: 1.5;
+}
+
+.hex-shape {
+  fill: var(--lcd-0);
+  transform-origin: 160px 118px;
+  animation: hex-in 0.45s 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.hex-shape polygon {
+  fill: rgba(155, 188, 15, 0.55);
+  stroke: var(--lcd-0);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+@keyframes hex-in {
+  from { transform: scale(0); }
+}
 
 .entry-facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 5px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--lcd-2);
 }
 
 .entry-facts > div {
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: var(--panel-2);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .entry-facts dt {
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 700;
+  color: var(--lcd-1);
 }
 
 .entry-facts dd {
-  font-weight: 900;
+  margin: 0;
+  text-align: right;
 }
 
-.entry-note,
-.entry-date {
+.entry-note {
   text-align: center;
-  font-weight: 700;
+  text-wrap: balance;
 }
 
 .entry-date {
-  color: var(--muted);
-  font-size: 0.85rem;
+  margin-top: auto;
+  color: var(--lcd-1);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+/* Con sitio a lo ancho (escritorio y móvil tumbado), abierta como un libro. */
+@media (min-width: 700px) {
+  .card--entry {
+    width: min(100% - 32px, 760px);
+    padding: 18px 22px 24px;
+  }
+
+  .entry {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .entry-art {
+    width: min(270px, 50dvh);
+    height: min(270px, 50dvh);
+  }
+
+  .entry-genus {
+    font-size: 1.1rem;
+  }
 }
 
 /* Móvil estrecho: cabeceras más compactas para que quepan los cuatro botones. */
